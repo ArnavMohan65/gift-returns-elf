@@ -1,10 +1,21 @@
 # Gift Returns Elf
 
-A personal agent who reads your gift receipts and warns you before the return window closes. He lives on a [Fly.io Sprite](https://fly.io/sprites), and his interface is an ugly sweater: every gift is a knitted patch, and the patch unravels as its deadline gets closer.
+**He's an ugly sweater. Every unwanted present is a patch on him, and when its return window shuts, he unravels.**
+
+He reads your gift receipts from Box, works out the last day each one can go back, writes to the shop for you, and wakes himself up to nag you in time. He lives on a [Fly.io Sprite](https://fly.io/sprites).
 
 **[Try the demo](https://http--returns-elf--default--arnav-mohan.sprites.app)**. No sign-up, and all the gifts are made up. The first visit may take a moment while he wakes up.
 
+![A knitted sweater with a screaming face. Four of its patches have become black holes with moths in them. Beside it, a slider is set to 20 days from now](docs/unravelling.jpg)
+
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
+
+## One minute with him
+
+1. **Press “Do nothing for a month”.** Watch his face. The days fly past, his alarms go off, and the money goes. This part is pretend and says so; it uses the same reminder days as the real elf.
+2. **Press “Use a sample”**, or show him a receipt of your own. Gemini reads it for real, and code works out the date.
+3. **Open “Message to the shop”** on any gift. He wrote it from the receipt.
+4. **Scroll to his diary.** That's the real log from the Sprite: what he read from Box, the alarms he set, and what woke him.
 
 ## What he does
 
@@ -13,7 +24,21 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
 4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and leaves a note in a `Reminders` folder in Box, with the deadline in its name and the message to the shop inside.
 
-5. You tell him what to do without leaving Box: drag a receipt into `Keep`, `Return` or `Sent back`. For `Return`, he leaves the message to the shop in Box. He notices on his next round, which is daily, at an alarm, or when you press **Check Box now** on your desk.
+## You run him from Box
+
+Box is where he works as well as where he reads. You never have to open his page:
+
+```
+Returns Elf/
+  receipt.jpg            drop it here and he reads it
+  Keep/                  move it here and he stops fretting
+  Return/                move it here and he leaves you the message to the shop
+  Sent back/             move it here and it's done
+  Reminders/
+    Return by 2027-01-19 - pickle.txt     he writes these
+```
+
+He notices on his next round: once a day, whenever an alarm wakes him, or when you press **Check Box now** on your private desk. The Box connector doesn't let him move your files.
 
 He never sends, pays or deletes anything. You do that part.
 
@@ -38,7 +63,7 @@ He can still misread a receipt, so check it before you rely on a date.
 
 ## Run the checks
 
-You need Python 3.12 or later. Node is optional and only used to check the JavaScript.
+You need Python 3.12 or later. Node is optional and only used to test the JavaScript.
 
 ```bash
 python3 -m venv .venv
@@ -89,7 +114,7 @@ To protect your credit, the public box reads at most 5 receipts a day per visito
 - `elf/dates.py`: deadline and reminder rules
 - `elf/brain.py`: the two questions he asks Gemini
 - `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
-- `elf/web.py`, `elf/static/`: the page and the sweater
+- `elf/web.py`, `elf/static/`: the page, the sweater (`knit.js`) and its sums (`sums.js`)
 
 ## License
 

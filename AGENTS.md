@@ -101,7 +101,7 @@ No feature is committed until it has been tested. For each one:
 
 If a check fails, fix it. Don't skip it, weaken the test or use `--no-verify`. If something couldn't be tested, say so in the commit message and to the user.
 
-`scripts/check` runs lint and each test file side by side in a few seconds. The pre-commit hook runs it and refuses anything that looks like a secret. Turn the hook on in a new clone with `git config core.hooksPath .githooks`.
+`scripts/check` runs lint, the page's own tests (`tests/*.mjs`, needs Node) and each Python test file side by side in a few seconds. The pre-commit hook runs it and refuses anything that looks like a secret. Turn the hook on in a new clone with `git config core.hooksPath .githooks`.
 
 Deploy committed code with `scripts/deploy`. It never makes a URL public.
 
@@ -118,6 +118,8 @@ Rules that must keep holding:
 - **Gemini never decides a date.** It copies what is printed and quotes the policy; `elf/dates.py` counts. Only a holiday extension may move a date later.
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
 - **A receipt's Box folder is a decision.** `Keep`, `Return` and `Sent back` sit inside the elf's folder. Only a change of folder counts, so a later choice on the desk page stands.
+- **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder days from the server (`nag_days`), so it can't drift from what the elf really does.
+- **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
 - **Public receipt reading is capped** per visitor, per day and by length (a free token count before the paid reading, because a tiny PDF can hold hundreds of pages), and uploads are never saved on the Sprite. The page must say what Google may do with them.
@@ -160,3 +162,4 @@ Update it in the same commit as the change that made it out of date: a decision,
 - 2026-12-27: Building the Gift Returns Elf. At least one other public entry also uses an unravelling sweater for gift returns, so what sets ours apart (Box as the inbox, waking itself, a live demo) has to show in the first few seconds.
 - 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.
+- 2026-12-27: Aiming first at Box and Ugliest Sweater. Added the skip-ahead slider, the sweater's face and the Box decision folders instead of more connectors.

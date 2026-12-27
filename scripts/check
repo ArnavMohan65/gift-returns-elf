@@ -13,6 +13,7 @@ scripts_parse() {
   for file in elf/static/*.js; do
     [ ! -e "$file" ] || node --check --input-type=module <"$file" || return 1
   done
+  node --test tests/*.mjs
 }
 
 pids=""

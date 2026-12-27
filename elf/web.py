@@ -28,6 +28,7 @@ PAGES = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/knit.js": ("knit.js", "text/javascript; charset=utf-8"),
+    "/sums.js": ("sums.js", "text/javascript; charset=utf-8"),
 }
 MAX_UPLOAD = 4 * 1024 * 1024
 UPLOAD_NAMES = {

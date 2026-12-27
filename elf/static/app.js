@@ -1,7 +1,9 @@
-import { draw, layout } from "/knit.js";
+import { cash, eventsOn, hemText, settled, totals } from "/sums.js";
+import { knitTitle, patchAt, Sweater, wallpaper } from "/knit.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("sweater");
+const sweater = new Sweater(canvas);
 const reads = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const SAMPLE = `THE GLOWING GOOSE - Lamps & Regret
 Order GG-20418          Dec 14, 2026
@@ -12,6 +14,8 @@ const LABELS = { keep: "Keeping it", return: "Returning it", done: "Sent back" }
 let pile = { gifts: [], diary: [] };
 let mine = null; // a visitor's own receipt, held only in this tab
 const choices = new Map(); // demo decisions, held only in this tab
+let skip = 0; // days ahead the visitor is pretending to be
+let playing = null;
 
 function make(tag, text, className) {
   const node = document.createElement(tag);
@@ -34,7 +38,69 @@ function urgency(gift) {
 
 function gifts() {
   const all = pile.gifts.map((g) => ({ ...g, decision: choices.get(g.id) || g.decision }));
-  return mine ? [mine, ...all] : all;
+  const later = (g) => (typeof g.days_left === "number" ? { ...g, days_left: g.days_left - skip } : g);
+  return (mine ? [mine, ...all] : all).map(later);
+}
+
+function dayAhead(days) {
+  const date = new Date(`${pile.today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+const short = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const shortDay = (iso) => short.format(new Date(`${iso}T00:00:00Z`));
+
+const ahead = (offset) => eventsOn(gifts().filter((g) => !g.problem), offset - skip, pile.nag_days).map((e) => ({ ...e, on: dayAhead(offset) }));
+
+function showTime() {
+  const furthest = Math.max(6, ...pile.gifts.concat(mine || []).map((g) => g.days_left ?? 0)) + 1;
+  $("skip").max = Math.min(furthest, 90);
+  $("skip").value = skip;
+  const label = skip ? `${shortDay(dayAhead(skip))}, ${skip} ${skip === 1 ? "day" : "days"} on` : "Today";
+  $("skip-day").textContent = label;
+  $("skip").setAttribute("aria-valuetext", label);
+  $("now").hidden = !skip;
+  $("play").textContent = playing ? "Stop" : "Do nothing for a month";
+  $("pretend").textContent = skip
+    ? "Only pretending: nothing is saved or sent. On the real day I wake up and do this by myself."
+    : "See what I'd do, and what you'd lose, if you never sent anything back.";
+  const past = [];
+  for (let k = skip; k > 0 && past.length < 4; k -= 1) past.push(...ahead(k));
+  $("events").replaceChildren(...past.slice(0, 4).map((e) => {
+    const line = make("li", "", e.kind);
+    line.append(make("b", shortDay(e.on)), make("span", e.text));
+    return line;
+  }));
+}
+
+function jump(days) {
+  skip = Math.max(0, Math.min(days, Number($("skip").max)));
+  show();
+}
+
+function stop() {
+  clearTimeout(playing);
+  playing = null;
+  $("next").setAttribute("aria-live", "polite");
+}
+
+function play() {
+  if (playing) {
+    stop();
+    showTime();
+    return;
+  }
+  if (skip >= Number($("skip").max)) skip = 0;
+  // Don't read every day aloud to a screen reader as it flies past.
+  $("next").setAttribute("aria-live", "off");
+  const step = () => {
+    if (skip >= Number($("skip").max)) stop();
+    else playing = setTimeout(step, ahead(skip + 1).length ? 1100 : 320);
+    if (playing) skip += 1;
+    show();
+  };
+  step();
 }
 
 async function ask(path, options = {}) {
@@ -129,13 +195,22 @@ async function decide(gift, decision, pressed) {
 function show() {
   const all = gifts();
   const knitted = all.filter((g) => !g.problem);
-  draw(canvas, knitted);
+  const sums = totals(knitted);
+  sweater.draw(knitted, hemText(sums));
+  title(sums);
 
-  const open = knitted.filter((g) => ["undecided", "return"].includes(g.decision) && g.days_left >= 0 && g.return_by);
+  const open = knitted.filter((g) => !settled(g) && g.days_left >= 0 && g.return_by);
   const first = open.sort((a, b) => a.days_left - b.days_left)[0];
+  const moan = ["Plenty of time. Famous last words.", "I can feel a draft.", "That's my good wool!", "AAAAAH! SEND IT BACK!"];
   $("next").textContent = first
-    ? `Next to unravel: ${first.item}. ${urgency(first)[0]}.`
-    : all.length ? "Nothing is unravelling. Have some cocoa." : "No gifts yet.";
+    ? `${first.item} goes first. ${urgency(first)[0]}. ${moan[sweater.mood]}`
+    : sums.lost ? "Well. That's my best wool gone." : all.length ? "Nothing is unravelling. Have some cocoa." : "No gifts yet.";
+  $("money").replaceChildren(...[["At risk", sums.risk], ["Lost", sums.lost], ["Sent back", sums.back]].map(([name, value]) => {
+    const box = make("span", `${name} `);
+    box.append(make("b", cash(sums.sign, value)));
+    return box;
+  }));
+  showTime();
 
   const opened = new Set([...document.querySelectorAll(".gift details[open]")].map((d) => d.closest(".gift").id));
   $("gifts").replaceChildren(...all.map(tag));
@@ -144,7 +219,6 @@ function show() {
   const demo = pile.mode === "demo";
   $("mode").textContent = demo ? "Demo with sample receipts" : "Your private desk";
   $("try").hidden = !pile.can_try;
-  document.body.classList.toggle("no-try", !pile.can_try);
   $("try-privacy").textContent = pile.paid_key
     ? "I don't save it. Google, who run Gemini, may log it for a limited time to check for abuse. Cover anything private first."
     : "This uses a free Gemini key: Google may use what I read to improve its products, and people may review it. Don't show me anything private.";
@@ -166,6 +240,12 @@ function show() {
     return line;
   }));
   if (!pile.diary.length) $("diary").append(make("li", "Nothing written yet."));
+}
+
+function title(sums) {
+  const all = sums.risk + sums.lost;
+  const lines = window.innerWidth < 700 ? ["GIFT RETURNS", "ELF"] : ["GIFT RETURNS ELF"];
+  knitTitle($("title"), lines, all ? sums.lost / all : 0);
 }
 
 async function load() {
@@ -239,16 +319,18 @@ $("rounds").addEventListener("click", async () => {
 });
 canvas.addEventListener("click", (event) => {
   const box = canvas.getBoundingClientRect();
-  const x = ((event.clientX - box.left) / box.width) * 78;
-  const y = ((event.clientY - box.top) / box.height) * 71;
   const knitted = gifts().filter((g) => !g.problem);
-  const at = layout(knitted.length).findIndex((s) => x >= s.x && x < s.x + 13 && y >= s.y && y < s.y + 13);
-  if (at >= 0) document.getElementById(`gift-${knitted[at].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const hit = patchAt(knitted, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+  if (hit) document.getElementById(`gift-${hit.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 });
+$("skip").addEventListener("input", () => { stop(); jump(Number($("skip").value)); });
+$("play").addEventListener("click", play);
+$("now").addEventListener("click", () => { stop(); jump(0); $("play").focus(); });
+document.body.style.backgroundImage = `url(${wallpaper()})`;
 let resizing;
 window.addEventListener("resize", () => {
   clearTimeout(resizing);
-  resizing = setTimeout(() => draw(canvas, gifts().filter((g) => !g.problem)), 150);
+  resizing = setTimeout(show, 150);
 });
 $("lights").append(...Array.from({ length: 24 }, () => make("i")));
 load();

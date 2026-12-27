@@ -61,6 +61,18 @@ class Web(unittest.TestCase):
         status, answer = self.call("/api/try", b"receipt", Content_Type="text/plain")
         self.assertEqual((status, "longer" in answer["error"]), (413, True))
 
+    def test_every_script_the_page_needs_is_served(self):
+        self.start("demo")
+        for path in ("/", "/style.css", "/app.js", "/knit.js", "/sums.js"):
+            with urllib.request.urlopen(self.base + path, timeout=5) as answer:
+                self.assertEqual(answer.status, 200, path)
+
+    def test_page_gets_the_real_reminder_days_and_note_names(self):
+        self.start("demo")
+        pile = self.call("/api/pile")[1]
+        self.assertEqual(pile["nag_days"], [7, 3, 1, 0])
+        self.assertEqual(pile["gifts"][0]["note"], "Return by 2026-12-31 - fish.txt")
+
     def test_health_names_the_version(self):
         self.start("demo")
         self.assertEqual(self.call("/healthz"), (200, {"ok": True, "version": "local"}))

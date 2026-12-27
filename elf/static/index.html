@@ -12,8 +12,8 @@
 <div class="lights" id="lights" aria-hidden="true"></div>
 <header>
   <p class="badge" id="mode"></p>
-  <h1>Gift Returns Elf</h1>
-  <p class="lead">Every gift is a patch on this sweater. As its return window closes, the patch unravels.</p>
+  <h1><span class="quiet-title">Gift Returns Elf</span><canvas id="title" aria-hidden="true"></canvas></h1>
+  <p class="lead">I read your gift receipts from Box and nag you before each return window shuts. Every gift is a patch on me. Run out of time and I unravel.</p>
 </header>
 
 <main>
@@ -21,6 +21,22 @@
     <h2 id="sweater-title" class="quiet-title">The sweater</h2>
     <canvas id="sweater" role="img" aria-label="A knitted sweater with a patch for each gift"></canvas>
     <p id="next" class="next" role="status"></p>
+    <p id="money" class="money"></p>
+  </section>
+
+  <section class="time" aria-labelledby="time-title">
+    <h2 id="time-title">Pretend you ignored me</h2>
+    <div class="row between">
+      <label for="skip">Skip ahead</label>
+      <output id="skip-day" for="skip">Today</output>
+    </div>
+    <input id="skip" type="range" min="0" max="30" value="0">
+    <div class="row">
+      <button id="play" type="button">Do nothing for a month</button>
+      <button id="now" class="plain" type="button" hidden>Back to today</button>
+    </div>
+    <p id="pretend"></p>
+    <ol id="events"></ol>
   </section>
 
   <section class="try" id="try" aria-labelledby="try-title" hidden>
