@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local state
+.claude/settings.local.json
+.playwright-mcp/
+node_modules/
+__pycache__/
+.venv/
+dist/
+*.log
+.DS_Store
