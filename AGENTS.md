@@ -131,6 +131,7 @@ Checked against the Fly docs on December 27, 2026.
 - The Gemini connector allows `v1beta/models/...:generateContent` and refuses the newer Interactions API.
 - Box uploads through the connector go to `/upload/files/content`, everything else to `/2.0/...`. It allows files and folders only: tasks and comments get a 403, so reminders are notes in a `Reminders` folder.
 - A new Sprite already has an empty service called `http`. Write the full definition; restarting alone does nothing.
+- A service restart is queued, not immediate, and one of two quick restarts can get lost. Check that the new version answers.
 - `fly sprites file push` leaves files owned by root.
 - Files persist when a Sprite sleeps. Memory and processes may not, so save state to disk.
 - URL requests have 100 seconds to send the first byte. Run longer work in the background.

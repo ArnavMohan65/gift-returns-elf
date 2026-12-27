@@ -23,7 +23,18 @@ service() { # name mode port
   sprite-env services create "$1" --cmd "$app/.venv/bin/python" \
     --args "-m,elf,serve,$2,--port,$3" --http-port "$3" --dir "$app" \
     --env ELF_DATA=/home/sprite/elf-data --env ELF_PAID_KEY=$paid_key >/dev/null
-  sprite-env services restart "$1" >/dev/null
+  # A restart is only queued, and one asked for right after another can get lost. So wait
+  # for the new code itself to answer before moving on, and ask again if it doesn't.
+  for ask in 1 2 3; do
+    sprite-env services restart "$1" >/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+      curl -fsS -m 2 "http://127.0.0.1:$3/healthz" 2>/dev/null | grep -q "$version" && return 0
+      sleep 0.5
+    done
+    echo "$1 is still on the old version (try $ask)" >&2
+  done
+  echo "$1 isn't running the new version" >&2
+  exit 1
 }
 service http demo 8080
 service desk desk 8090
@@ -38,13 +49,4 @@ morning() { # mode minute
 morning demo 0
 morning desk 15
 
-# Wait for the new code itself, not for the old process on its way out.
-for port in 8080 8090; do
-  tries=0
-  until curl -fsS -m 2 "http://127.0.0.1:$port/healthz" 2>/dev/null | grep -q "$version"; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 40 ] || { echo "port $port isn't running the new version" >&2; exit 1; }
-    sleep 0.5
-  done
-done
 echo "Both services run version $version."
