@@ -1,0 +1,41 @@
+# Runs inside the Sprite. The elf's memory in /home/sprite/elf-data is left alone.
+set -eu
+app=/home/sprite/elf
+mkdir -p "$app" /home/sprite/elf-data
+find "$app" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
+tar -xzf /tmp/elf.tar.gz -C "$app"
+sudo rm -f /tmp/elf.tar.gz
+cd "$app"
+[ -x .venv/bin/python ] || python3 -m venv .venv
+.venv/bin/python -m pip install -q "anthropic==2.25.0" "tzdata==2026.6"
+
+service() { # name mode port
+  if sprite-env services get "$1" >/dev/null 2>&1; then
+    sprite-env services restart "$1" >/dev/null
+  else
+    sprite-env services create "$1" --cmd "$app/.venv/bin/python" \
+      --args "-m,elf,serve,$2,--port,$3" --http-port "$3" --dir "$app" \
+      --env ELF_DATA=/home/sprite/elf-data >/dev/null
+  fi
+}
+service http demo 8080
+service desk desk 8090
+
+# A daily look for new receipts. The elf sets his deadline alarm himself.
+morning() { # mode minute
+  sprite-env automation get "morning-$1" >/dev/null 2>&1 && return 0
+  sprite-env automation create "morning-$1" --cron "$2 8 * * *" --exec --timeout 600 \
+    --after sleep_if_woken -- /bin/sh -c \
+    "cd $app && ELF_DATA=/home/sprite/elf-data .venv/bin/python -m elf rounds $1" >/dev/null
+}
+morning demo 0
+morning desk 15
+
+for port in 8080 8090; do
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1 && break
+    sleep 1
+  done
+  curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null || { echo "port $port isn't answering" >&2; exit 1; }
+done
+echo "Both services answer."

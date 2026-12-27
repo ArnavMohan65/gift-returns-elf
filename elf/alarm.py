@@ -6,24 +6,22 @@ import json
 import subprocess
 from datetime import datetime
 
-NAME = "elf-alarm"
-
 
 def cron_for(when_utc: datetime) -> str:
     return f"{when_utc.minute} {when_utc.hour} {when_utc.day} {when_utc.month} *"
 
 
-def set_alarm(when_utc: datetime | None, command: list[str]) -> bool:
+def set_alarm(name: str, when_utc: datetime | None, command: list[str]) -> bool:
     """Point the alarm at one moment, or pause it. Returns False when it can't be set."""
-    exists = _run("get", NAME) is not None
+    exists = _run("get", name) is not None
     if when_utc is None:
-        return not exists or _run("pause", NAME) is not None
+        return not exists or _run("pause", name) is not None
     verb = "update" if exists else "create"
     options = ["--cron", cron_for(when_utc), "--exec", "--timeout", "600"]
     options += ["--after", "sleep_if_woken", "--", *command]
-    if _run(verb, NAME, *options) is None:
+    if _run(verb, name, *options) is None:
         return False
-    return not exists or _run("resume", NAME) is not None
+    return not exists or _run("resume", name) is not None
 
 
 def _run(*arguments: str) -> dict | None:

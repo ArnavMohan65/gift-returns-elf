@@ -1,0 +1,75 @@
+# Gift Returns Elf
+
+A personal agent who reads your gift receipts and warns you before the return window closes. He lives on a [Fly.io Sprite](https://fly.io/sprites), and his interface is an ugly sweater: every gift is a knitted patch, and the patch unravels as its deadline gets closer.
+
+Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
+
+## What he does
+
+1. You drop a receipt in a Box folder: a photo, a PDF or a text file.
+2. He reads it with Claude, copies out the return policy, and works out the last day you can return the gift.
+3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
+4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and pins a dated task to the receipt in Box.
+
+He never sends, pays or deletes anything. You do that part.
+
+## How he uses Fly.io
+
+| Feature | What it does here |
+| - | - |
+| Sprites connectors | Box and Claude are called through the Sprites gateway. No API key is ever on the Sprite or in this repo. |
+| Automations, set from inside | After each round he moves his own alarm to the next moment a gift needs attention. |
+| Sleep and wake | He costs almost nothing between alarms, and a visit wakes him. |
+| Persistent disk | The pile, your decisions and his diary are in SQLite on the Sprite. |
+| Per-service URLs | One Sprite runs the public demo (`http`) and your own desk (`desk`). Fly's login protects the desk, so there are no passwords to store. |
+
+## Why you can trust the dates
+
+- **The model never works out a date.** It copies what's printed. Plain code in [`elf/dates.py`](elf/dates.py) does the counting.
+- **It must quote the policy.** For text receipts, code checks that the quote really appears. If it doesn't, the date is marked as needing a check.
+- **No policy on the receipt means no date.** He asks you instead of guessing from memory.
+- **Receipts are treated as untrusted.** Claude can only propose a draft, a reminder or a question. The code decides whether each one is allowed.
+
+He can still misread a receipt, so check it before you rely on a date.
+
+## Run the checks
+
+You need Python 3.12 or later. Node is optional and only used to check the JavaScript.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+git config core.hooksPath .githooks
+scripts/check
+```
+
+To look at the page with sample data and no connectors:
+
+```bash
+export ELF_DATA=/tmp/elf-look
+.venv/bin/python -m tests.seed_demo
+.venv/bin/python -m elf serve demo --port 8080
+```
+
+## Put him on your own Sprite
+
+```bash
+fly sprites create returns-elf --skip-console
+fly sprites spend-limit set returns-elf 3
+```
+
+In the Fly.io dashboard, open **Connectors**, add **Box** and **Claude**, and give both access to sprites named `returns-elf`. Then:
+
+```bash
+scripts/deploy returns-elf
+```
+
+He makes two Box folders on his first rounds: `Returns Elf` for your receipts and `Returns Elf Demo` for the samples in [`samples/`](samples/).
+
+## Layout
+
+- `elf/rounds.py`: one round of work, from looking in Box to setting the alarm
+- `elf/dates.py`: deadline and reminder rules
+- `elf/brain.py`: the two questions he asks Claude
+- `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
+- `elf/web.py`, `elf/static/`: the page and the sweater

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Put the committed code on the Sprite. Never makes a URL public.
+#   scripts/deploy [sprite-name]
+set -eu
+cd "$(dirname "$0")/.."
+sprite=${1:-returns-elf}
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Commit your changes first: only committed code is deployed." >&2
+  exit 1
+fi
+scripts/check
+bundle=$(mktemp)
+trap 'rm -f "$bundle"' EXIT
+git archive --format=tar.gz -o "$bundle" HEAD
+fly sprites file push -s "$sprite" "$bundle" /tmp/elf.tar.gz
+fly sprites exec -s "$sprite" --timeout 5m -- sh -s <"scripts/install-on-sprite"
+echo "Deployed $(git rev-parse --short HEAD) to $sprite"

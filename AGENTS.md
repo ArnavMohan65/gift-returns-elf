@@ -12,9 +12,10 @@ Win a prize at [Fly.io Hack-mas 2026](https://fly.io/hackmas/) with a personal a
 
 Update this section whenever it changes.
 
-- Idea: **not chosen yet**
-- Sprite: none created
-- Connectors: none set up
+- Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes. The interface is a sweater that unravels as deadlines near.
+- Prizes in mind: Grand, Box, Ugliest Sweater
+- Sprite: `returns-elf`, $3 monthly spend limit, both URLs private
+- Connectors: Box and Claude chosen, **not connected yet**, so no real connector call has been tested
 - Repo: local only, not pushed
 - Submitted: no
 
@@ -100,11 +101,24 @@ No feature is committed until it has been tested. For each one:
 
 If a check fails, fix it. Don't skip it, weaken the test or use `--no-verify`. If something couldn't be tested, say so in the commit message and to the user.
 
-`scripts/check` doesn't exist yet. The first commit with code must add it, along with a pre-commit hook that runs it.
+`scripts/check` runs lint and each test file side by side in a few seconds. The pre-commit hook runs it and refuses anything that looks like a secret. Turn the hook on in a new clone with `git config core.hooksPath .githooks`.
+
+Deploy committed code with `scripts/deploy`. It never makes a URL public.
 
 Documentation-only commits need a read-through, not tests.
 
 Keep `main` deployable. Take a Sprite checkpoint before risky changes there.
+
+## How the elf works
+
+One round (`elf/rounds.py`): find connectors, list the Box folder, read new receipts with Claude, work out deadlines in code, let Claude propose drafts, reminders and questions, carry out the allowed ones, set the next alarm.
+
+Rules that must keep holding:
+
+- **Claude never decides a date.** It copies what is printed and quotes the policy; `elf/dates.py` counts. Only a holiday extension may move a date later.
+- **Claude proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
+- **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
+- **Public receipt reading is capped** per visitor and per day, and uploads are never stored.
 
 ## Platform notes
 
@@ -135,4 +149,6 @@ Update it in the same commit as the change that made it out of date: a decision,
 
 ## Decisions
 
+- 2026-12-27: Building the Gift Returns Elf. No other public entry was found doing gift returns.
+- 2026-12-27: Claude is called directly with structured output, not through Managed Agents, because the agent has to run on the Sprite.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.

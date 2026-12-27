@@ -27,7 +27,7 @@ def make_rounds(
     store: Store,
     box: Box | None = None,
     brain: Brain | None = None,
-    set_alarm: Callable[[datetime | None, list[str]], bool] = alarm.set_alarm,
+    set_alarm: Callable[[str, datetime | None, list[str]], bool] = alarm.set_alarm,
 ) -> bool:
     """Do one round. Returns False if something stopped it short."""
     try:
@@ -83,8 +83,8 @@ def _read_one(store: Store, box: Box, brain: Brain, file: BoxFile) -> None:
         return
     found = judge(facts, checked)
     store.save_read(file.id, file.name, file.sha1, facts, None, *found)
-    when = f"{found[0]:%b %-d}" if found[0] else "no date I can trust"
-    store.write_diary("read", f"Read {file.name} from Box: {facts.item}, return by {when}.")
+    when = f"return by {found[0]:%b %-d}" if found[0] else "but no return date on it"
+    store.write_diary("read", f"Read {file.name} from Box: {facts.item}, {when}.")
 
 
 def judge(facts: ReceiptFacts, quote_checked: bool | None) -> tuple:
@@ -166,8 +166,8 @@ def _set_own_alarm(config: Config, store: Store, set_alarm: Callable) -> None:
     if stamp == store.meta("alarm"):
         return
     root = Path(__file__).resolve().parent.parent
-    command = ["/bin/sh", "-c", f"cd {root} && {sys.executable} -m elf rounds {config.mode}"]
-    if set_alarm(when, command):
+    run = f"cd {root} && ELF_DATA={config.data_dir} {sys.executable} -m elf rounds {config.mode}"
+    if set_alarm(f"elf-alarm-{config.mode}", when, ["/bin/sh", "-c", run]):
         store.set_meta("alarm", stamp)
         if when:
             local = when.astimezone(config.tz)

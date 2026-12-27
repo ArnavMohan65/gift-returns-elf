@@ -45,6 +45,12 @@ class Web(unittest.TestCase):
             with error:
                 return error.code, json.loads(error.read())
 
+    def test_page_is_always_rechecked_and_locked_down(self):
+        self.start("demo")
+        with urllib.request.urlopen(self.base + "/app.js", timeout=5) as answer:
+            self.assertEqual(answer.headers["Cache-Control"], "no-cache")
+            self.assertIn("default-src 'none'", answer.headers["Content-Security-Policy"])
+
     def test_pile_shows_the_gift_but_not_its_box_id(self):
         self.start("demo")
         status, pile = self.call("/api/pile")

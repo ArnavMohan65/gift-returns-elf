@@ -24,7 +24,9 @@ class Rounds(unittest.TestCase):
         self.alarms = []
 
     def go(self, box, brain):
-        def set_alarm(when, command):
+        def set_alarm(name, when, command):
+            self.assertEqual(name, "elf-alarm-desk")
+            self.assertIn(f"ELF_DATA={self.config.data_dir}", command[-1])
             self.alarms.append(when)
             return True
 
