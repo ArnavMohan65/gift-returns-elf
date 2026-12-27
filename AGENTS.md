@@ -156,6 +156,6 @@ Update it in the same commit as the change that made it out of date: a decision,
 
 ## Decisions
 
-- 2026-12-27: Building the Gift Returns Elf. No other public entry was found doing gift returns.
+- 2026-12-27: Building the Gift Returns Elf. At least one other public entry also uses an unravelling sweater for gift returns, so what sets ours apart (Box as the inbox, waking itself, a live demo) has to show in the first few seconds.
 - 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.
