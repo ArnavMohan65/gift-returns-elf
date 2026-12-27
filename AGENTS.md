@@ -14,9 +14,9 @@ Update this section whenever it changes.
 
 - Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
-- Sprite: `returns-elf`, $3 monthly spend limit, deployed, both URLs private. Setting its own alarm is tested there.
+- Sprite: `returns-elf`, $3 monthly spend limit, deployed. The [demo](https://http--returns-elf--default--arnav-mohan.sprites.app) is public and the desk is private, both checked from outside. Setting its own alarm is tested there, but a real alarm has not been seen firing yet.
 - Connectors: Box and Google Gemini **connected and tested** from the Sprite. All seven samples were read with the right dates, and a rehearsed reminder was saved to Box and then updated in place.
-- Repo: local only, not pushed
+- Repo: public at https://github.com/ArnavMohan65/gift-returns-elf, MIT license
 - Submitted: no
 
 ## Hard requirements
@@ -133,6 +133,7 @@ Checked against the Fly docs on December 27, 2026.
 - A new Sprite already has an empty service called `http`. Write the full definition; restarting alone does nothing.
 - A service restart is queued, not immediate, and one of two quick restarts can get lost. Check that the new version answers.
 - `fly sprites file push` leaves files owned by root.
+- `fly sprites config update <sprite> --url-auth public` opens the `http` service only. Other services have their own `--public-service` and `--private-service`.
 - Files persist when a Sprite sleeps. Memory and processes may not, so save state to disk.
 - URL requests have 100 seconds to send the first byte. Run longer work in the background.
 - Sprites 2 runs only in Virginia (`iad`).
@@ -140,11 +141,11 @@ Checked against the Fly docs on December 27, 2026.
 
 ## Submission checklist
 
-- [ ] Agent runs on a Sprite and makes real connector calls
+- [x] Agent runs on a Sprite and makes real connector calls
 - [ ] Demo URL works in a private window and on a phone, including after the Sprite has slept
-- [ ] README: what it does, demo link, how it uses Sprites and the connector, how to run it
-- [ ] No secrets or personal data in the repo or its git history
-- [ ] Public GitHub repo with a license
+- [x] README: what it does, demo link, how it uses Sprites and the connector, how to run it
+- [x] No secrets or personal data in the repo or its git history
+- [x] Public GitHub repo with a license
 - [ ] Short demo video (optional; the rules say it doesn't affect the score)
 - [ ] Social post tagging @flydotio
 - [ ] Form submitted by the user
