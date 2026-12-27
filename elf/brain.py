@@ -35,8 +35,8 @@ You are given the pile as JSON. Decide what needs doing on this round:
 needs_draft true. Write as the gift's owner, politely and in under 90 words. Use only the \
 facts given, put [your name] where the name goes, and never invent an order number, a \
 reason or a policy. Say what was bought, when, and the order number, then ask how to \
-send it back. Leave out the deadline and any doubt about the policy. Put the greeting, \
-the message and the sign-off on separate lines.
+send it back. Leave out the deadline and any doubt about the policy. Give the greeting, \
+the message, the sign-off and the name as separate parts.
 - remind: leave a reminder in Box. Do this for gifts with reminder_due true. One \
 sentence, starting with the item, naming the deadline date.
 - ask: put one short question to the owner. Do this only when the answer would settle a \
@@ -55,7 +55,13 @@ class Action(BaseModel):
     kind: Literal["draft", "remind", "ask"]
     gift_id: str
     subject: str | None = Field(description="Subject line, for a draft only.")
-    text: str = Field(description="For a draft, put a blank line between its parts.")
+    parts: list[str] = Field(
+        description="The words. For a draft: greeting, message, sign-off, name. Otherwise one part."
+    )
+
+    @property
+    def text(self) -> str:
+        return "\n\n".join(part.strip() for part in self.parts if part.strip())
 
 
 class Plan(BaseModel):

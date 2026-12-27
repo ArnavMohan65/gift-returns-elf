@@ -15,7 +15,7 @@ Update this section whenever it changes.
 - Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
 - Sprite: `returns-elf`, $3 monthly spend limit, deployed, both URLs private. Setting its own alarm is tested there.
-- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All seven samples were read with the right dates.
+- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All seven samples were read with the right dates, and a rehearsed reminder was saved to Box and then updated in place.
 - Repo: local only, not pushed
 - Submitted: no
 

@@ -147,6 +147,14 @@ class GeminiCalls(unittest.TestCase):
         image = json.loads(gate.seen[2][3])["contents"][0]["parts"][0]["inlineData"]
         self.assertEqual(image, {"mime_type": "image/png", "data": "cG5n"})
 
+    def test_letters_keep_their_paragraphs(self):
+        parts = ["Hello,", " ", "May I return it?\n", "[your name]"]
+        action = {"kind": "draft", "gift_id": "f1", "subject": "Return", "parts": parts}
+        answer = json.dumps({"actions": [action], "diary": "Done."})
+        with Gateway(lambda *_: (200, reply(answer))) as gate:
+            plan = self.brain(gate).plan_round([{"gift_id": "f1"}])
+        self.assertEqual(plan.actions[0].text, "Hello,\n\nMay I return it?\n\n[your name]")
+
     def test_no_real_key_is_ever_sent(self):
         with (
             mock.patch.dict(os.environ, {"GEMINI_API_KEY": "real", "GOOGLE_API_KEY": "real"}),

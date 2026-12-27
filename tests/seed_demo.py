@@ -69,7 +69,10 @@ def plan(pile):
             )
             actions.append(
                 Action(
-                    kind="draft", gift_id=p["gift_id"], subject=f"Return: {p['item']}", text=text
+                    kind="draft",
+                    gift_id=p["gift_id"],
+                    subject=f"Return: {p['item']}",
+                    parts=text.split("\n\n"),
                 )
             )
         if p["needs_question"]:
@@ -78,7 +81,7 @@ def plan(pile):
                     kind="ask",
                     gift_id=p["gift_id"],
                     subject=None,
-                    text="Does the shop's website give a return window?",
+                    parts=["Does the shop's website give a return window?"],
                 )
             )
     return Plan(

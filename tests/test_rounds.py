@@ -10,7 +10,7 @@ from tests.helpers import FakeBox, FakeBrain, a_file, config, facts, new_store
 def every_action(pile):
     kinds = ("draft", "remind", "ask")
     actions = [
-        Action(kind=k, gift_id=p["gift_id"], subject="Return", text=f"{k} text")
+        Action(kind=k, gift_id=p["gift_id"], subject="Return", parts=[f"{k} text"])
         for p in pile
         for k in kinds
     ]
@@ -80,9 +80,9 @@ class Rounds(unittest.TestCase):
             real = pile[0]["gift_id"]
             return Plan(
                 actions=[
-                    Action(kind="remind", gift_id="nope", subject=None, text="x"),
-                    Action(kind="remind", gift_id=real, subject=None, text="one"),
-                    Action(kind="remind", gift_id=real, subject=None, text="two"),
+                    Action(kind="remind", gift_id="nope", subject=None, parts=["x"]),
+                    Action(kind="remind", gift_id=real, subject=None, parts=["one"]),
+                    Action(kind="remind", gift_id=real, subject=None, parts=["two"]),
                 ],
                 diary="Hm.",
             )
