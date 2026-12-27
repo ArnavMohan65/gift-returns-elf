@@ -20,6 +20,7 @@ from .store import Gift, Store
 log = logging.getLogger("elf")
 OPEN = ("undecided", "return")
 MAX_READS_PER_ROUND = 15
+REMINDERS = "Reminders"
 
 
 def make_rounds(
@@ -109,9 +110,10 @@ def _act(config: Config, store: Store, box: Box, brain: Brain) -> int:
     plan = brain.plan_round(wanted)
     allowed = {p["gift_id"]: p for p in wanted}
     done = 0
-    for action in plan.actions:
+    # Drafts go first, so a reminder can include the message to send.
+    for action in sorted(plan.actions, key=lambda a: a.kind != "draft"):
         rules = allowed.get(action.gift_id)
-        if rules and _carry_out(store, box, gifts[action.gift_id], action, rules, due):
+        if rules and _carry_out(config, store, box, gifts[action.gift_id], action, rules, due):
             done += 1
     store.write_diary("elf", plan.diary[:400])
     return done
@@ -137,7 +139,13 @@ def _describe(gift: Gift, reminder: int | None, today) -> dict:
 
 
 def _carry_out(
-    store: Store, box: Box, gift: Gift, action: Action, rules: dict, due: dict[str, int | None]
+    config: Config,
+    store: Store,
+    box: Box,
+    gift: Gift,
+    action: Action,
+    rules: dict,
+    due: dict[str, int | None],
 ) -> bool:
     """Gemini proposes; this decides. Nothing here can send, pay or delete."""
     text = action.text.strip()
@@ -152,11 +160,29 @@ def _carry_out(
         return store.save_question(gift.id, text[:300])
     if action.kind == "remind" and rules["reminder_due"]:
         rules["reminder_due"] = False
-        box.pin_task(gift.id, text[:300], gift.deadline)
+        _remind(config, box, store.gift(gift.id), text[:300])
         store.save_nag(gift.id, due[gift.id])
-        store.write_diary("nudge", f"Pinned a Box task to {gift.file_name}: {text[:200]}")
+        store.write_diary("nudge", f"Left a reminder in Box: {text[:200]}")
         return True
     return False
+
+
+def _remind(config: Config, box: Box, gift: Gift, message: str) -> None:
+    """Leave a note in Box whose name alone says what to do and by when."""
+    home = box.folder_id(config.box_folder) or box.make_folder(config.box_folder)
+    folder = box.folder_id(REMINDERS, home) or box.make_folder(REMINDERS, home)
+    name = f"Return by {gift.deadline:%Y-%m-%d} - {gift.file_name.removesuffix('.txt')[:180]}.txt"
+    lines = [message, "", f"Last day to return it: {gift.deadline:%B %-d, %Y}", gift.basis]
+    if gift.draft_body:
+        lines += [
+            "",
+            "Message for the shop, not sent:",
+            "",
+            gift.draft_subject,
+            "",
+            gift.draft_body,
+        ]
+    box.leave_note(folder, name, "\n".join(lines) + "\n")
 
 
 def _set_own_alarm(config: Config, store: Store, set_alarm: Callable) -> None:

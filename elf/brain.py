@@ -37,7 +37,7 @@ facts given, put [your name] where the name goes, and never invent an order numb
 reason or a policy. Say what was bought, when, and the order number, then ask how to \
 send it back. Leave out the deadline and any doubt about the policy. Put the greeting, \
 the message and the sign-off on separate lines.
-- remind: pin a reminder to the receipt. Do this for gifts with reminder_due true. One \
+- remind: leave a reminder in Box. Do this for gifts with reminder_due true. One \
 sentence, starting with the item, naming the deadline date.
 - ask: put one short question to the owner. Do this only when the answer would settle a \
 missing or doubtful deadline and no question is already open.
@@ -55,7 +55,7 @@ class Action(BaseModel):
     kind: Literal["draft", "remind", "ask"]
     gift_id: str
     subject: str | None = Field(description="Subject line, for a draft only.")
-    text: str
+    text: str = Field(description="For a draft, put a blank line between its parts.")
 
 
 class Plan(BaseModel):

@@ -15,6 +15,9 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # Their request lines carry connector IDs and drown out the elf's own.
+    for noisy in ("httpx", "httpx2", "google_genai"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     settings = config.load(args.mode)
     store = Store(settings.db_path)

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import date
+from uuid import uuid4
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 
@@ -30,15 +30,15 @@ class Box:
     def __init__(self, base_url: str):
         self.base = base_url.rstrip("/")
 
-    def folder_id(self, name: str) -> str | None:
-        for item in self._items("0"):
+    def folder_id(self, name: str, parent: str = "0") -> str | None:
+        for item in self._items(parent):
             if item["type"] == "folder" and item["name"] == name:
                 return item["id"]
         return None
 
-    def make_folder(self, name: str) -> str:
+    def make_folder(self, name: str, parent: str = "0") -> str:
         made = self._json(
-            "POST", "/2.0/folders", "make a folder", {"name": name, "parent": {"id": "0"}}
+            "POST", "/2.0/folders", "make a folder", {"name": name, "parent": {"id": parent}}
         )
         return made["id"]
 
@@ -57,18 +57,24 @@ class Box:
             raise ValueError("bigger than 8 MB")
         return body
 
-    def pin_task(self, file_id: str, message: str, due: date) -> None:
-        """Put a dated task on the receipt, where its owner will see it in Box."""
-        self._json(
-            "POST",
-            "/2.0/tasks",
-            "pin a task",
-            {
-                "item": {"type": "file", "id": file_id},
-                "action": "complete",
-                "message": message,
-                "due_at": f"{due.isoformat()}T23:59:00Z",
-            },
+    def leave_note(self, folder_id: str, name: str, text: str) -> None:
+        """Save a text file, replacing the one already there under that name.
+
+        The Sprites connector allows files and folders but not Box tasks or comments.
+        """
+        same = [f.id for f in self.files(folder_id) if f.name == name]
+        path = f"/upload/files/{same[0]}/content" if same else "/upload/files/content"
+        about = {"name": name} if same else {"name": name, "parent": {"id": folder_id}}
+        edge = uuid4().hex
+        # Box wants the attributes before the file. The name travels only as JSON.
+        form = (
+            f'--{edge}\r\nContent-Disposition: form-data; name="attributes"\r\n\r\n'
+            f"{json.dumps(about)}\r\n"
+            f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\n'
+            f"Content-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n--{edge}--\r\n"
+        )
+        self._call(
+            "POST", path, "save a reminder", form.encode(), f"multipart/form-data; boundary={edge}"
         )
 
     def _items(self, folder_id: str) -> list[dict]:
@@ -83,14 +89,22 @@ class Box:
                 return found
 
     def _json(self, method: str, path: str, action: str, body: dict | None = None) -> dict:
-        return json.loads(self._call(method, path, action, body))
+        data = json.dumps(body).encode() if body is not None else None
+        return json.loads(self._call(method, path, action, data))
 
-    def _call(self, method: str, path: str, action: str, body: dict | None = None) -> bytes:
+    def _call(
+        self,
+        method: str,
+        path: str,
+        action: str,
+        data: bytes | None = None,
+        kind: str = "application/json",
+    ) -> bytes:
         request = urllib.request.Request(
             self.base + path,
             method=method,
-            data=json.dumps(body).encode() if body is not None else None,
-            headers={"Content-Type": "application/json"} if body is not None else {},
+            data=data,
+            headers={"Content-Type": kind} if data is not None else {},
         )
         try:
             with urllib.request.urlopen(request, timeout=30) as response:

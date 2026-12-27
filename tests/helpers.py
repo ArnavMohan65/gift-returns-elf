@@ -49,17 +49,19 @@ def facts(**changes):
 
 
 class FakeBox:
-    def __init__(self, files=(), folder="1", fail_pin=False):
+    def __init__(self, files=(), folder="1", fail_note=False):
         self.contents = {f.id: (f, body) for f, body in files}
-        self.folder, self.fail_pin = folder, fail_pin
-        self.pins, self.made = [], []
+        self.folder, self.fail_note = folder, fail_note
+        self.notes, self.made = [], []
 
-    def folder_id(self, name):
+    def folder_id(self, name, parent="0"):
+        if parent != "0":
+            return f"{parent}/{name}" if (name, parent) in self.made else None
         return self.folder
 
-    def make_folder(self, name):
-        self.made.append(name)
-        return "1"
+    def make_folder(self, name, parent="0"):
+        self.made.append((name, parent))
+        return "1" if parent == "0" else f"{parent}/{name}"
 
     def files(self, folder_id):
         return [f for f, _ in self.contents.values()]
@@ -67,10 +69,10 @@ class FakeBox:
     def download(self, file):
         return self.contents[file.id][1]
 
-    def pin_task(self, file_id, message, due):
-        if self.fail_pin:
-            raise BoxError(403, "pin a task")
-        self.pins.append((file_id, message, due))
+    def leave_note(self, folder_id, name, text):
+        if self.fail_note:
+            raise BoxError(403, "save a reminder")
+        self.notes.append((folder_id, name, text))
 
 
 class FakeBrain:

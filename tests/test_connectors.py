@@ -5,7 +5,8 @@ import os
 import tempfile
 import threading
 import unittest
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
+from email import message_from_bytes
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
@@ -75,12 +76,38 @@ class BoxCalls(unittest.TestCase):
             self.assertEqual(box.folder_id("Returns Elf"), "9")
         self.assertTrue(all("Authorization" not in headers for _, _, headers, _ in gate.seen))
 
-    def test_task_carries_the_deadline(self):
-        with Gateway(lambda *_: (201, {"id": "t"})) as gate:
-            Box(gate.url).pin_task("1", "Send it back", date(2026, 12, 31))
-        sent = json.loads(gate.seen[0][3])
-        self.assertEqual(sent["due_at"], "2026-12-31T23:59:00Z")
-        self.assertEqual(sent["item"], {"type": "file", "id": "1"})
+    def test_note_is_uploaded_then_replaced(self):
+        name = 'Return by 2026-12-31 - "goose"\r\n.txt'
+        there = []
+
+        def answer(method, path):
+            if method == "GET":
+                return 200, {"entries": there, "total_count": len(there)}
+            return 201, {}
+
+        with Gateway(answer) as gate:
+            box = Box(gate.url)
+            box.leave_note("7", name, "Honk ❄")
+            there.append({"type": "file", "id": "55", "name": name})
+            box.leave_note("7", name, "Honk again")
+        first, second = [seen for seen in gate.seen if seen[0] == "POST"]
+        self.assertEqual(first[1], "/upload/files/content")
+        self.assertEqual(second[1], "/upload/files/55/content")
+        parts = self.parts(first)
+        self.assertEqual(json.loads(parts[0]), {"name": name, "parent": {"id": "7"}})
+        self.assertEqual(parts[1].decode(), "Honk ❄")
+
+    def parts(self, seen):
+        head = f"Content-Type: {seen[2]['Content-Type']}\r\n\r\n".encode()
+        form = message_from_bytes(head + seen[3])
+        return [part.get_payload(decode=True) for part in form.get_payload()]
+
+    def test_refused_note_is_an_error(self):
+        def answer(method, path):
+            return (200, {"entries": [], "total_count": 0}) if method == "GET" else (403, {})
+
+        with Gateway(answer) as gate, self.assertRaises(BoxError):
+            Box(gate.url).leave_note("7", "a.txt", "x")
 
     def test_denied_and_unreachable(self):
         with Gateway(lambda *_: (403, {})) as gate, self.assertRaises(BoxError) as caught:

@@ -9,7 +9,7 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 1. You drop a receipt in a Box folder: a photo, a PDF or a text file.
 2. He reads it with Gemini, copies out the return policy, and works out the last day you can return the gift.
 3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
-4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and pins a dated task to the receipt in Box.
+4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and leaves a note in a `Reminders` folder in Box, with the deadline in its name and the message to the shop inside.
 
 He never sends, pays or deletes anything. You do that part.
 

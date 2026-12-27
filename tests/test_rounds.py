@@ -38,7 +38,11 @@ class Rounds(unittest.TestCase):
         gift = self.store.gift("f1")
         self.assertEqual(gift.deadline, date(2026, 12, 31))
         self.assertEqual(gift.draft_body, "draft text")
-        self.assertEqual(box.pins, [("f1", "remind text", date(2026, 12, 31))])
+        ((folder, name, note),) = box.notes
+        self.assertEqual((folder, name), ("1/Reminders", "Return by 2026-12-31 - fish.txt"))
+        self.assertTrue(note.startswith("remind text\n"))
+        self.assertIn("December 31, 2026", note)
+        self.assertIn("draft text", note, "even though the plan listed the reminder first")
         self.assertIsNone(gift.question, "a sure deadline needs no question")
         self.assertEqual(self.alarms[0].date(), date(2026, 12, 30))
 
@@ -46,7 +50,7 @@ class Rounds(unittest.TestCase):
         box, brain = FakeBox([a_file()]), FakeBrain(plan=every_action)
         self.go(box, brain)
         self.go(box, brain)
-        self.assertEqual((len(brain.reads), len(brain.piles), len(box.pins)), (1, 1, 1))
+        self.assertEqual((len(brain.reads), len(brain.piles), len(box.notes)), (1, 1, 1))
         self.assertEqual(len(self.alarms), 1)
 
     def test_changed_receipt_is_reread_but_the_decision_stays(self):
@@ -85,7 +89,7 @@ class Rounds(unittest.TestCase):
 
         box = FakeBox([a_file()])
         self.go(box, FakeBrain(plan=rogue))
-        self.assertEqual([p[1] for p in box.pins], ["one"])
+        self.assertEqual([n[2].split("\n")[0] for n in box.notes], ["one"])
 
     def test_unmatched_quote_is_flagged(self):
         self.go(FakeBox([a_file()]), FakeBrain(checked=False))
@@ -100,7 +104,7 @@ class Rounds(unittest.TestCase):
     def test_missing_folder_is_created(self):
         box = FakeBox(folder=None)
         self.go(box, FakeBrain())
-        self.assertEqual(box.made, ["Returns Elf"])
+        self.assertEqual(box.made, [("Returns Elf", "0")])
 
     def test_gemini_failure_is_recorded_and_retried_next_time(self):
         self.assertFalse(self.go(FakeBox([a_file()]), FakeBrain(BrainError("Gemini is busy"))))
@@ -108,9 +112,11 @@ class Rounds(unittest.TestCase):
         self.assertTrue(self.go(FakeBox([a_file()]), FakeBrain()))
         self.assertIsNotNone(self.store.gift("f1").facts)
 
-    def test_failed_pin_is_not_marked_as_sent(self):
-        self.assertFalse(self.go(FakeBox([a_file()], fail_pin=True), FakeBrain(plan=every_action)))
+    def test_failed_reminder_is_not_marked_as_sent(self):
+        box = FakeBox([a_file()], fail_note=True)
+        self.assertFalse(self.go(box, FakeBrain(plan=every_action)))
         self.assertIsNone(self.store.gift("f1").last_nag)
+        self.assertEqual(self.store.gift("f1").draft_body, "draft text", "the draft survives")
 
     def test_box_down(self):
         box = FakeBox()
