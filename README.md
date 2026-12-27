@@ -2,6 +2,8 @@
 
 A personal agent who reads your gift receipts and warns you before the return window closes. He lives on a [Fly.io Sprite](https://fly.io/sprites), and his interface is an ugly sweater: every gift is a knitted patch, and the patch unravels as its deadline gets closer.
 
+**[Try the demo](https://http--returns-elf--default--arnav-mohan.sprites.app)**. No sign-up, and all the gifts are made up. The first visit may take a moment while he wakes up.
+
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 
 ## What he does
@@ -70,7 +72,14 @@ He makes two Box folders on his first rounds: `Returns Elf` for your receipts an
 
 He starts out assuming a free key. On a free key, Google may use receipts to improve its products and people may review them, so don't give him anything private. Google's terms also don't allow a free key behind an app offered to people in the EEA, Switzerland or the UK, so the public "Show me a receipt" box stays off.
 
-Once billing is on for your key, set `paid_key=yes` in `scripts/install-on-sprite` and deploy again. See [Google's terms](https://ai.google.dev/gemini-api/terms).
+Once billing is on for your key, add the marker file and deploy again:
+
+```bash
+fly sprites exec -s returns-elf -- touch /home/sprite/elf-data/paid-key
+scripts/deploy returns-elf
+```
+
+To protect your credit, the public box reads at most 5 receipts a day per visitor and 40 in all. It asks Gemini for a free token count first and refuses anything much longer than a receipt. See [Google's terms](https://ai.google.dev/gemini-api/terms).
 
 ## Layout
 
@@ -79,3 +88,7 @@ Once billing is on for your key, set `paid_key=yes` in `scripts/install-on-sprit
 - `elf/brain.py`: the two questions he asks Gemini
 - `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
 - `elf/web.py`, `elf/static/`: the page and the sweater
+
+## License
+
+[MIT](LICENSE)

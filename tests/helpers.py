@@ -81,8 +81,9 @@ class FakeBrain:
         self.plan = plan or (lambda pile: Plan(actions=[], diary="All quiet."))
         self.reads, self.piles = [], []
 
-    def read_receipt(self, name, body):
+    def read_receipt(self, name, body, longest=None):
         self.reads.append(name)
+        self.longest = longest
         if isinstance(self.reading, Exception):
             raise self.reading
         return self.reading, self.checked

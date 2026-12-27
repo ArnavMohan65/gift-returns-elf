@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .brain import Brain, BrainError, Unreadable
+from .brain import Brain, BrainError, TooLong, Unreadable
 from .config import Config
 from .dates import days_left
 from .facts import ReceiptFacts
@@ -154,7 +154,11 @@ class Desk:
                 raise Refused(
                     HTTPStatus.TOO_MANY_REQUESTS, "My eyes are tired. Try again tomorrow."
                 )
-            facts, checked = brain.read_receipt(name, body)
+            facts, checked = brain.read_receipt(
+                name, body, self.config.try_it_longest if self.config.is_demo else None
+            )
+        except TooLong as error:
+            raise Refused(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, str(error)) from None
         except (BrainError, Unreadable) as error:
             log.warning("try failed: %s", error)
             raise Refused(

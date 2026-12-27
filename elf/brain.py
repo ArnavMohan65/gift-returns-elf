@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Literal
 
 import httpx2 as httpx
@@ -16,6 +18,7 @@ from .gateway import Connector
 IMAGES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 TEXTS = ("txt", "md", "eml")
 RETRY_DELAY = 1.0
+MAX_ANSWER = 4096  # tokens, thinking included; a receipt needs a few hundred
 
 READER = """You read gift receipts for the Gift Returns Elf.
 
@@ -77,6 +80,10 @@ class Unreadable(Exception):
     """A file the elf can't read, with a reason fit to show the owner."""
 
 
+class TooLong(Unreadable):
+    """A file that would cost far more to read than a receipt does."""
+
+
 class Brain:
     def __init__(self, connector: Connector, model: str):
         self.model = model
@@ -91,38 +98,57 @@ class Brain:
             ),
         )
 
-    def read_receipt(self, name: str, body: bytes) -> tuple[ReceiptFacts, bool | None]:
+    def read_receipt(
+        self, name: str, body: bytes, longest: int | None = None
+    ) -> tuple[ReceiptFacts, bool | None]:
         """Read one file. The flag says whether the policy quote was found in the text,
-        or is None for pictures and PDFs, where plain code can't check it."""
+        or is None for pictures and PDFs, where plain code can't check it.
+
+        `longest` is a limit in tokens, checked with a free count before the paid reading.
+        File size can't stand in for it: a 28 KB PDF can hold 300 pages.
+        """
         block, text = as_content(name, body)
-        facts = self._ask(READER, [block, _text("Read this receipt.")], ReceiptFacts, "low")
+        if longest is not None and self._count(block) > longest:
+            raise TooLong("That's much longer than a receipt.")
+        facts = self._ask(
+            READER, [block, _text("Read this receipt.")], ReceiptFacts, "low", MAX_ANSWER
+        )
         checked = quote_is_real(facts.policy_quote, text) if text is not None else None
         return facts, checked
 
     def plan_round(self, pile: list[dict]) -> Plan:
         return self._ask(PLANNER, [_text(json.dumps(pile, sort_keys=True))], Plan, "medium")
 
+    def _count(self, part: types.Part) -> int:
+        with _plain_errors():
+            count = self.client.models.count_tokens(
+                model=self.model, contents=types.Content(role="user", parts=[part])
+            )
+        if count.total_tokens is None:
+            raise BrainError("Gemini didn't say how long it is")
+        return count.total_tokens
+
     def _ask[T: BaseModel](
-        self, system: str, content: list[types.Part], shape: type[T], thinking: str
+        self,
+        system: str,
+        content: list[types.Part],
+        shape: type[T],
+        thinking: str,
+        max_answer: int | None = None,
     ) -> T:
         # The Gemini connector allows generateContent but not the newer Interactions API.
-        try:
+        with _plain_errors():
             answer = self.client.models.generate_content(
                 model=self.model,
                 contents=types.Content(role="user", parts=content),
                 config=types.GenerateContentConfig(
                     system_instruction=system,
+                    max_output_tokens=max_answer,
                     response_mime_type="application/json",
                     response_json_schema=simple_schema(shape),
                     thinking_config=types.ThinkingConfig(thinking_level=thinking),
                 ),
             )
-        except errors.APIError as error:
-            if error.code in (429, 503):
-                raise BrainError("Gemini is busy or over its limit") from error
-            raise BrainError(f"Gemini answered {error.code}") from error
-        except httpx.HTTPError as error:
-            raise BrainError("Couldn't reach Gemini") from error
         ended = answer.candidates[0].finish_reason if answer.candidates else None
         if ended != types.FinishReason.STOP or not answer.text:
             raise BrainError(f"Gemini stopped early ({ended.value if ended else 'blocked'})")
@@ -130,6 +156,18 @@ class Brain:
             return shape.model_validate_json(answer.text)
         except ValidationError as error:
             raise BrainError("The answer didn't fit the form") from error
+
+
+@contextmanager
+def _plain_errors() -> Iterator[None]:
+    try:
+        yield
+    except errors.APIError as error:
+        if error.code in (429, 503):
+            raise BrainError("Gemini is busy or over its limit") from error
+        raise BrainError(f"Gemini answered {error.code}") from error
+    except httpx.HTTPError as error:
+        raise BrainError("Couldn't reach Gemini") from error
 
 
 def simple_schema(shape: type[BaseModel]) -> dict:

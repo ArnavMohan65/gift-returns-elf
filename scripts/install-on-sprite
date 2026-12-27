@@ -15,9 +15,10 @@ cd "$app"
 .venv/bin/python -m pip install -q --disable-pip-version-check "google-genai==3.12.0" "tzdata==2026.6"
 
 # Always write the whole definition: a new Sprite has an empty service called "http".
-# Set to yes only when billing is on for the Gemini key. It opens "Show me a receipt"
-# to the public, which Google's terms don't allow on a free key.
+# The marker file means billing is on for the Gemini key. It opens "Show me a receipt" to
+# the public, which Google's terms don't allow on a free key, so it is off unless added.
 paid_key=no
+if [ -e /home/sprite/elf-data/paid-key ]; then paid_key=yes; fi
 
 service() { # name mode port
   sprite-env services create "$1" --cmd "$app/.venv/bin/python" \

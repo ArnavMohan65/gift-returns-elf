@@ -23,6 +23,7 @@ class Config:
     paid_key: bool = False
     try_it_daily_limit: int = 40
     try_it_visitor_limit: int = 5
+    try_it_longest: int = 6000  # tokens: about five photos or ten PDF pages
 
     @property
     def db_path(self) -> Path:

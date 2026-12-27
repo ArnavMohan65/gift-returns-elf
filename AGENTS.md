@@ -118,8 +118,8 @@ Rules that must keep holding:
 - **Gemini never decides a date.** It copies what is printed and quotes the policy; `elf/dates.py` counts. Only a holiday extension may move a date later.
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
-- **A free Gemini key never serves the public.** `paid_key` in `scripts/install-on-sprite` stays `no` until the user confirms billing is on. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
-- **Public receipt reading is capped** per visitor and per day, and uploads are never saved on the Sprite. The page must say what Google may do with them.
+- **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
+- **Public receipt reading is capped** per visitor, per day and by length (a free token count before the paid reading, because a tiny PDF can hold hundreds of pages), and uploads are never saved on the Sprite. The page must say what Google may do with them.
 
 ## Platform notes
 

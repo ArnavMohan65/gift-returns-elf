@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from elf.brain import BrainError
+from elf.brain import BrainError, TooLong
 from elf.gateway import NotConnected
 from elf.rounds import make_rounds
 from elf.web import Desk, make_handler
@@ -50,6 +50,16 @@ class Web(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/app.js", timeout=5) as answer:
             self.assertEqual(answer.headers["Cache-Control"], "no-cache")
             self.assertIn("default-src 'none'", answer.headers["Content-Security-Policy"])
+
+    def test_only_the_public_demo_limits_length(self):
+        for mode, longest in (("demo", 6000), ("desk", None)):
+            brain = FakeBrain()
+            self.start(mode, brain)
+            self.call("/api/try", b"receipt", Content_Type="text/plain")
+            self.assertEqual(brain.longest, longest)
+        self.start("demo", FakeBrain(TooLong("That's much longer than a receipt.")))
+        status, answer = self.call("/api/try", b"receipt", Content_Type="text/plain")
+        self.assertEqual((status, "longer" in answer["error"]), (413, True))
 
     def test_health_names_the_version(self):
         self.start("demo")

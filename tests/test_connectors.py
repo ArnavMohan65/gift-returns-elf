@@ -13,7 +13,7 @@ from unittest import mock
 
 from elf import alarm, gateway
 from elf.box import Box, BoxError, BoxFile
-from elf.brain import Brain, BrainError, Plan, Unreadable, as_content, simple_schema
+from elf.brain import Brain, BrainError, Plan, TooLong, Unreadable, as_content, simple_schema
 from elf.facts import ReceiptFacts, quote_is_real
 from elf.gateway import Connector, NotConnected
 from tests.helpers import QUOTE, facts
@@ -146,6 +146,27 @@ class GeminiCalls(unittest.TestCase):
         self.assertNotIn("tools", sent)
         image = json.loads(gate.seen[2][3])["contents"][0]["parts"][0]["inlineData"]
         self.assertEqual(image, {"mime_type": "image/png", "data": "cG5n"})
+
+    def test_long_files_are_refused_before_the_paid_reading(self):
+        def answer(method, path):
+            if path.endswith(":countTokens"):
+                return 200, {"totalTokens": 6001}
+            return 200, reply(facts().model_dump_json())
+
+        with Gateway(answer) as gate:
+            with self.assertRaises(TooLong):
+                self.brain(gate).read_receipt("r.pdf", b"%PDF", longest=6000)
+            self.assertEqual(len(gate.seen), 1, "only the free count was asked for")
+            self.brain(gate).read_receipt("r.pdf", b"%PDF", longest=6001)
+        sent = json.loads(gate.seen[-1][3])
+        self.assertEqual(sent["generationConfig"]["maxOutputTokens"], 4096)
+
+    def test_no_count_means_no_reading(self):
+        for status, body in ((500, {}), (200, {})):
+            with Gateway(lambda *_, s=status, b=body: (s, b)) as gate:
+                with self.assertRaises(BrainError):
+                    self.brain(gate).read_receipt("r.txt", b"FISH", longest=6000)
+                self.assertTrue(all(p.endswith(":countTokens") for _, p, _, _ in gate.seen))
 
     def test_letters_keep_their_paragraphs(self):
         parts = ["Hello,", " ", "May I return it?\n", "[your name]"]
