@@ -7,7 +7,7 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 ## What he does
 
 1. You drop a receipt in a Box folder: a photo, a PDF or a text file.
-2. He reads it with Claude, copies out the return policy, and works out the last day you can return the gift.
+2. He reads it with Gemini, copies out the return policy, and works out the last day you can return the gift.
 3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
 4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and pins a dated task to the receipt in Box.
 
@@ -17,7 +17,7 @@ He never sends, pays or deletes anything. You do that part.
 
 | Feature | What it does here |
 | - | - |
-| Sprites connectors | Box and Claude are called through the Sprites gateway. No API key is ever on the Sprite or in this repo. |
+| Sprites connectors | Box and Gemini are called through the Sprites gateway. No API key is ever on the Sprite or in this repo. |
 | Automations, set from inside | After each round he moves his own alarm to the next moment a gift needs attention. |
 | Sleep and wake | He costs almost nothing between alarms, and a visit wakes him. |
 | Persistent disk | The pile, your decisions and his diary are in SQLite on the Sprite. |
@@ -28,7 +28,7 @@ He never sends, pays or deletes anything. You do that part.
 - **The model never works out a date.** It copies what's printed. Plain code in [`elf/dates.py`](elf/dates.py) does the counting.
 - **It must quote the policy.** For text receipts, code checks that the quote really appears. If it doesn't, the date is marked as needing a check.
 - **No policy on the receipt means no date.** He asks you instead of guessing from memory.
-- **Receipts are treated as untrusted.** Claude can only propose a draft, a reminder or a question. The code decides whether each one is allowed.
+- **Receipts are treated as untrusted.** Gemini can only propose a draft, a reminder or a question. The code decides whether each one is allowed.
 
 He can still misread a receipt, so check it before you rely on a date.
 
@@ -58,7 +58,7 @@ fly sprites create returns-elf --skip-console
 fly sprites spend-limit set returns-elf 3
 ```
 
-In the Fly.io dashboard, open **Connectors**, add **Box** and **Claude**, and give both access to sprites named `returns-elf`. Then:
+In the Fly.io dashboard, open **Connectors**, add **Box** and **Google Gemini**, and give both access to sprites named `returns-elf`. Then:
 
 ```bash
 scripts/deploy returns-elf
@@ -66,10 +66,16 @@ scripts/deploy returns-elf
 
 He makes two Box folders on his first rounds: `Returns Elf` for your receipts and `Returns Elf Demo` for the samples in [`samples/`](samples/).
 
+### Free or paid Gemini key
+
+He starts out assuming a free key. On a free key, Google may use receipts to improve its products and people may review them, so don't give him anything private. Google's terms also don't allow a free key behind an app offered to people in the EEA, Switzerland or the UK, so the public "Show me a receipt" box stays off.
+
+Once billing is on for your key, set `paid_key=yes` in `scripts/install-on-sprite` and deploy again. See [Google's terms](https://ai.google.dev/gemini-api/terms).
+
 ## Layout
 
 - `elf/rounds.py`: one round of work, from looking in Box to setting the alarm
 - `elf/dates.py`: deadline and reminder rules
-- `elf/brain.py`: the two questions he asks Claude
+- `elf/brain.py`: the two questions he asks Gemini
 - `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
 - `elf/web.py`, `elf/static/`: the page and the sweater

@@ -14,7 +14,7 @@ from tests.helpers import FakeBox, FakeBrain, a_file, config, new_store
 
 class Web(unittest.TestCase):
     def start(self, mode, brain=None, **limits):
-        cfg = config(mode, **limits)
+        cfg = config(mode, **({"paid_key": True} | limits))
         store = new_store(cfg)
         make_rounds(cfg, store, FakeBox([a_file("secret-box-id")]), FakeBrain(), lambda *_: True)
         self.rounds_done = threading.Event()
@@ -100,6 +100,14 @@ class Web(unittest.TestCase):
         self.assertEqual((status, found["return_by"]), (200, "2026-12-31"))
         self.assertEqual(len(store.gifts()), 1)
 
+    def test_free_key_never_reads_for_the_public(self):
+        self.start("demo", paid_key=False)
+        self.assertFalse(self.call("/api/pile")[1]["can_try"])
+        self.assertEqual(self.call("/api/try", b"FISH", Content_Type="text/plain")[0], 403)
+        self.start("desk", paid_key=False)
+        self.assertTrue(self.call("/api/pile")[1]["can_try"])
+        self.assertEqual(self.call("/api/try", b"FISH", Content_Type="text/plain")[0], 200)
+
     def test_try_limits_per_visitor_and_per_day(self):
         self.start("demo", try_it_daily_limit=3, try_it_visitor_limit=2)
 
@@ -116,7 +124,7 @@ class Web(unittest.TestCase):
         huge = self.call("/api/try", b"", Content_Type="text/plain", Content_Length="99999999")
         self.assertEqual(huge[0], 413)
 
-    def test_try_when_claude_is_missing_or_failing(self):
+    def test_try_when_gemini_is_missing_or_failing(self):
         self.start("demo", brain=NotConnected("no"))
         self.assertEqual(self.call("/api/try", b"x", Content_Type="text/plain")[0], 503)
         self.start("demo", brain=FakeBrain(BrainError("boom detail")))

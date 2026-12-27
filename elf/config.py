@@ -18,7 +18,9 @@ class Config:
     mode: str
     data_dir: Path
     tz: ZoneInfo
-    model: str = "claude-opus-5-6"
+    model: str = "gemini-helium"
+    # Google only allows public apps, and keeps receipts out of its training, on a paid key.
+    paid_key: bool = False
     try_it_daily_limit: int = 40
     try_it_visitor_limit: int = 5
 
@@ -33,6 +35,10 @@ class Config:
     @property
     def is_demo(self) -> bool:
         return self.mode == DEMO
+
+    @property
+    def can_try(self) -> bool:
+        return self.paid_key or not self.is_demo
 
     def now(self) -> datetime:
         return datetime.now(self.tz)
@@ -49,5 +55,6 @@ def load(mode: str) -> Config:
         mode=mode,
         data_dir=Path(os.environ.get("ELF_DATA", default_data)),
         tz=ZoneInfo(os.environ.get("ELF_TZ", "UTC")),
+        paid_key=os.environ.get("ELF_PAID_KEY") == "yes",
         try_it_daily_limit=int(os.environ.get("ELF_TRY_LIMIT", "40")),
     )

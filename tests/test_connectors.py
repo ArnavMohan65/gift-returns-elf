@@ -10,12 +10,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-import anthropic
-
 from elf import alarm, gateway
 from elf.box import Box, BoxError, BoxFile
-from elf.brain import Brain, BrainError, Unreadable, as_content
-from elf.facts import quote_is_real
+from elf.brain import Brain, BrainError, Plan, Unreadable, as_content, simple_schema
+from elf.facts import ReceiptFacts, quote_is_real
 from elf.gateway import Connector, NotConnected
 from tests.helpers import QUOTE, facts
 
@@ -55,16 +53,13 @@ class Gateway:
         self.server.server_close()
 
 
-def message(text, stop="end_turn"):
+def reply(text, status="completed"):
     return {
-        "id": "msg_1",
-        "type": "message",
-        "role": "assistant",
-        "model": "claude-opus-5-6",
-        "content": [{"type": "text", "text": text}],
-        "stop_reason": stop,
-        "stop_sequence": None,
-        "usage": {"input_tokens": 1, "output_tokens": 1},
+        "id": "v1_1",
+        "object": "interaction",
+        "model": "gemini-helium",
+        "status": status,
+        "steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}],
     }
 
 
@@ -104,30 +99,65 @@ class BoxCalls(unittest.TestCase):
             Box("http://127.0.0.1:1").download(BoxFile("1", "a.pdf", "s", 9 * 1024 * 1024))
 
 
-class ClaudeCalls(unittest.TestCase):
+class GeminiCalls(unittest.TestCase):
     def brain(self, gate):
-        return Brain(Connector("claude", gate.url), "claude-opus-5-6")
+        return Brain(Connector("gemini", gate.url + "/v1/gateway/gemini/c1"), "gemini-helium")
 
     def test_reads_a_text_receipt_and_checks_the_quote(self):
-        with Gateway(lambda *_: (200, message(facts().model_dump_json()))) as gate:
+        with Gateway(lambda *_: (200, reply(facts().model_dump_json()))) as gate:
             found, checked = self.brain(gate).read_receipt("r.txt", f"FISH\n{QUOTE}".encode())
             _, unchecked = self.brain(gate).read_receipt("r.txt", b"FISH, no returns")
             _, picture = self.brain(gate).read_receipt("r.png", b"png")
-        self.assertEqual(
-            (found.merchant, checked, unchecked, picture), ("Bass & Co", True, False, None)
-        )
+        self.assertEqual((found.merchant, checked), ("Bass & Co", True))
+        self.assertEqual((unchecked, picture), (False, None))
+        path = gate.seen[0][1]
+        self.assertTrue(path.startswith("/v1/gateway/gemini/c1/"), path)
+        self.assertTrue(path.endswith("/interactions"), path)
         sent = json.loads(gate.seen[0][3])
-        self.assertEqual(sent["model"], "claude-opus-5-6")
+        self.assertEqual((sent["model"], sent["store"]), ("gemini-helium", False))
         self.assertNotIn("tools", sent)
+        image = json.loads(gate.seen[2][3])["input"][0]["content"][0]
+        self.assertEqual(image, {"type": "image", "mime_type": "image/png", "data": "cG5n"})
 
-    def test_refusal_bad_shape_and_errors_become_one_kind_of_trouble(self):
-        for answer in (
-            (200, message("", "refusal")),
-            (200, message("{}")),
-            (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "x"}}),
+    def test_no_real_key_is_ever_sent(self):
+        with (
+            mock.patch.dict(os.environ, {"GEMINI_API_KEY": "real", "GOOGLE_API_KEY": "real"}),
+            Gateway(lambda *_: (200, reply(facts().model_dump_json()))) as gate,
         ):
-            with Gateway(lambda *_, a=answer: a) as gate, self.assertRaises(BrainError):
+            self.brain(gate).read_receipt("r.txt", b"FISH")
+        self.assertNotIn("real", gate.seen[0][2].values())
+
+    def test_every_kind_of_failure_becomes_one_kind_of_trouble(self):
+        def error(code):
+            return code, {"error": {"code": "x", "message": "private detail"}}
+
+        for answer in (
+            (200, reply("", "failed")),
+            (200, reply('{"is_rec', "incomplete")),
+            (200, reply("{}")),
+            error(400),
+            error(403),
+            error(429),
+            error(500),
+        ):
+            with (
+                self.subTest(answer=answer),
+                Gateway(lambda *_, a=answer: a) as gate,
+                self.assertRaises(BrainError) as caught,
+            ):
                 self.brain(gate).read_receipt("r.txt", b"FISH")
+            self.assertNotIn("private detail", str(caught.exception))
+        with self.assertRaises(BrainError):
+            Brain(Connector("gemini", "http://127.0.0.1:1"), "m").read_receipt("r.txt", b"FISH")
+
+    def test_schema_is_flat_and_optional_fields_allow_null(self):
+        for shape in (ReceiptFacts, Plan):
+            text = json.dumps(simple_schema(shape))
+            self.assertNotIn("$ref", text)
+            self.assertNotIn("anyOf", text)
+        dated = simple_schema(ReceiptFacts)["properties"]["return_by"]
+        self.assertEqual((dated["type"], dated["format"]), (["string", "null"], "date"))
+        self.assertIn("return_by", simple_schema(ReceiptFacts)["required"])
 
     def test_unsupported_files(self):
         for name, body in (("a.heic", b"x"), ("a.exe", b"x"), ("noext", b"x"), ("a.txt", b"")):
@@ -138,9 +168,6 @@ class ClaudeCalls(unittest.TestCase):
         self.assertTrue(quote_is_real(QUOTE, "x RETURN within\n  30 days of purchase"))
         self.assertFalse(quote_is_real("Return within 90 days", QUOTE))
         self.assertFalse(quote_is_real("...", QUOTE))
-
-    def test_sdk_is_the_real_one(self):
-        self.assertTrue(hasattr(anthropic.Anthropic(api_key="x").beta.messages, "parse"))
 
 
 class SpriteEnv(unittest.TestCase):

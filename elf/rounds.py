@@ -32,7 +32,7 @@ def make_rounds(
     """Do one round. Returns False if something stopped it short."""
     try:
         box = box or Box(find("box").base_url)
-        brain = brain or Brain(find("claude", "anthropic"), config.model)
+        brain = brain or Brain(find("gemini"), config.model)
     except NotConnected as error:
         store.write_diary("trouble", f"I can't start my rounds. {error}.")
         return False
@@ -139,7 +139,7 @@ def _describe(gift: Gift, reminder: int | None, today) -> dict:
 def _carry_out(
     store: Store, box: Box, gift: Gift, action: Action, rules: dict, due: dict[str, int | None]
 ) -> bool:
-    """Claude proposes; this decides. Nothing here can send, pay or delete."""
+    """Gemini proposes; this decides. Nothing here can send, pay or delete."""
     text = action.text.strip()
     if not text:
         return False

@@ -3,6 +3,8 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+#try-privacy { margin-top: .5rem; font-size: .95rem; }
 body {
   margin: 0; color: var(--ink); font: 18px/1.5 "Comic Sans MS", "Comic Neue", "Chalkboard SE", cursive, sans-serif;
   background: repeating-linear-gradient(135deg, #4b1f7d 0 34px, #5a2793 34px 68px);
@@ -82,6 +84,7 @@ footer p + p { margin-top: .6rem; }
   main { grid-template-columns: 1.35fr 1fr; align-items: start; }
   .pile, .diary { grid-column: 1 / -1; }
   .try { margin-top: 5rem; }
+  .no-try .stage { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   .try, .pile, .diary { padding: 1.5rem 1.25rem; }

@@ -61,7 +61,7 @@ class Desk:
     ):
         self.config = config
         self.store = store
-        self.make_brain = make_brain or (lambda: Brain(find("claude", "anthropic"), config.model))
+        self.make_brain = make_brain or (lambda: Brain(find("gemini"), config.model))
         self.rounds = rounds
         self.busy = threading.Lock()
         self.readers = threading.BoundedSemaphore(3)
@@ -71,6 +71,8 @@ class Desk:
         return {
             "mode": self.config.mode,
             "today": today.isoformat(),
+            "paid_key": self.config.paid_key,
+            "can_try": self.config.can_try,
             "folder": self.config.box_folder,
             "alarm": self.store.meta("alarm"),
             "last_round": self.store.meta("last_round"),
@@ -125,6 +127,8 @@ class Desk:
 
     def try_receipt(self, content_type: str, body: bytes, visitor: str) -> dict:
         """Read a visitor's receipt once and forget it."""
+        if not self.config.can_try:
+            raise Refused(HTTPStatus.FORBIDDEN, "I'm not reading visitors' receipts just now.")
         name = UPLOAD_NAMES.get(content_type)
         if name is None:
             raise Refused(

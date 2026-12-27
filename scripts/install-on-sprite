@@ -12,13 +12,17 @@ version=$(sha256sum /tmp/elf.tar.gz | cut -c1-12)
 echo "$version" >"$app/VERSION"
 cd "$app"
 [ -x .venv/bin/python ] || python3 -m venv .venv
-.venv/bin/python -m pip install -q --disable-pip-version-check "anthropic==2.25.0" "tzdata==2026.6"
+.venv/bin/python -m pip install -q --disable-pip-version-check "google-genai==3.12.0" "tzdata==2026.6"
 
 # Always write the whole definition: a new Sprite has an empty service called "http".
+# Set to yes only when billing is on for the Gemini key. It opens "Show me a receipt"
+# to the public, which Google's terms don't allow on a free key.
+paid_key=no
+
 service() { # name mode port
   sprite-env services create "$1" --cmd "$app/.venv/bin/python" \
     --args "-m,elf,serve,$2,--port,$3" --http-port "$3" --dir "$app" \
-    --env ELF_DATA=/home/sprite/elf-data >/dev/null
+    --env ELF_DATA=/home/sprite/elf-data --env ELF_PAID_KEY=$paid_key >/dev/null
   sprite-env services restart "$1" >/dev/null
 }
 service http demo 8080

@@ -23,9 +23,10 @@
     <p id="next" class="next" role="status"></p>
   </section>
 
-  <section class="try" aria-labelledby="try-title">
+  <section class="try" id="try" aria-labelledby="try-title" hidden>
     <h2 id="try-title">Show me a receipt</h2>
-    <p id="try-help">I'll find the last day you can return it and knit it into the sweater. I don't save it, but Anthropic, who run Claude, may hold a copy for up to 30 days. Cover anything private first.</p>
+    <p id="try-help">I'll find the last day you can return it and knit it into the sweater. </p>
+    <p id="try-privacy"></p>
     <div class="row">
       <label class="button" for="file">Choose a photo or PDF</label>
       <input id="file" type="file" accept="image/*,application/pdf,text/plain">
@@ -52,7 +53,7 @@
 </main>
 
 <footer>
-  <p>I live on a <a href="https://fly.io/sprites">Fly.io Sprite</a> and sleep until my alarm goes off. I reach Box and Claude through Sprites connectors, so I never hold a key.</p>
+  <p>I live on a <a href="https://fly.io/sprites">Fly.io Sprite</a> and sleep until my alarm goes off. I reach Box and Gemini through Sprites connectors, so I never hold a key.</p>
   <p>I can make mistakes. Check the receipt before you rely on a date.</p>
 </footer>
 <script type="module" src="/app.js"></script>

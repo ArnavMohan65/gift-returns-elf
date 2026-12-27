@@ -143,6 +143,11 @@ function show() {
 
   const demo = pile.mode === "demo";
   $("mode").textContent = demo ? "Demo with sample receipts" : "Your private desk";
+  $("try").hidden = !pile.can_try;
+  document.body.classList.toggle("no-try", !pile.can_try);
+  $("try-privacy").textContent = pile.paid_key
+    ? "I don't save it. Google, who run Gemini, may log it for a limited time to check for abuse. Cover anything private first."
+    : "This uses a free Gemini key: Google may use what I read to improve its products, and people may review it. Don't show me anything private.";
   $("rounds").hidden = demo;
   $("rounds").disabled = pile.busy;
   $("rounds").textContent = pile.busy ? "Checking Box…" : "Check Box now";

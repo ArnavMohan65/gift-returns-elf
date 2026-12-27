@@ -102,8 +102,8 @@ class Rounds(unittest.TestCase):
         self.go(box, FakeBrain())
         self.assertEqual(box.made, ["Returns Elf"])
 
-    def test_claude_failure_is_recorded_and_retried_next_time(self):
-        self.assertFalse(self.go(FakeBox([a_file()]), FakeBrain(BrainError("Claude is busy"))))
+    def test_gemini_failure_is_recorded_and_retried_next_time(self):
+        self.assertFalse(self.go(FakeBox([a_file()]), FakeBrain(BrainError("Gemini is busy"))))
         self.assertEqual(self.store.diary()[0]["kind"], "trouble")
         self.assertTrue(self.go(FakeBox([a_file()]), FakeBrain()))
         self.assertIsNotNone(self.store.gift("f1").facts)

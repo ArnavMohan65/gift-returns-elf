@@ -1,4 +1,4 @@
-"""Everything the elf asks Claude, through the Sprites connector."""
+"""Everything the elf asks Gemini, through the Sprites connector."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import base64
 import json
 from typing import Literal
 
-import anthropic
+from google import genai
+from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
 
 from .facts import ReceiptFacts, quote_is_real
@@ -57,7 +58,7 @@ class Plan(BaseModel):
 
 
 class BrainError(Exception):
-    """Claude gave no usable answer."""
+    """Gemini gave no usable answer."""
 
 
 class Unreadable(Exception):
@@ -65,11 +66,16 @@ class Unreadable(Exception):
 
 
 class Brain:
-    def __init__(self, connector: Connector, model: str, client: anthropic.Anthropic | None = None):
+    def __init__(self, connector: Connector, model: str):
         self.model = model
-        # The SDK insists on a key; the gateway replaces this placeholder.
-        self.client = client or anthropic.Anthropic(
-            base_url=connector.base_url, api_key="sprites", timeout=80.0, max_retries=1
+        # The SDK insists on a key; the gateway attaches the real one.
+        self.client = genai.Client(
+            api_key="sprites",
+            http_options=types.HttpOptions(
+                base_url=connector.base_url,
+                timeout=40_000,
+                retry_options=types.HttpRetryOptions(attempts=2, initial_delay=1.0),
+            ),
         )
 
     def read_receipt(self, name: str, body: bytes) -> tuple[ReceiptFacts, bool | None]:
@@ -84,34 +90,63 @@ class Brain:
         return self._ask(PLANNER, [_text(json.dumps(pile, sort_keys=True))], Plan, "medium")
 
     def _ask[T: BaseModel](
-        self, system: str, content: list[dict], shape: type[T], effort: str
+        self, system: str, content: list[dict], shape: type[T], thinking: str
     ) -> T:
         try:
-            answer = self.client.beta.messages.parse(
+            answer = self.client.interactions.create(
                 model=self.model,
-                max_tokens=16000,
-                system=system,
-                messages=[{"role": "user", "content": content}],
-                output_format=shape,
-                output_config={"effort": effort},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
+                store=False,  # the default keeps every request in the Google project
+                system_instruction=system,
+                input=content,
+                generation_config={"thinking_level": thinking},
+                response_format={
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": simple_schema(shape),
+                },
             )
+        except Exception as error:
+            # The SDK's own error classes for this call are private, so catch at this boundary.
+            code = getattr(error, "status_code", None)
+            if code in (429, 503):
+                raise BrainError("Gemini is busy or over its limit") from error
+            if code:
+                raise BrainError(f"Gemini answered {code}") from error
+            raise BrainError(f"Couldn't reach Gemini ({type(error).__name__})") from error
+        if answer.status != "completed" or not answer.output_text:
+            raise BrainError(f"Gemini stopped early ({answer.status})")
+        try:
+            return shape.model_validate_json(answer.output_text)
         except ValidationError as error:
             raise BrainError("The answer didn't fit the form") from error
-        except anthropic.RateLimitError as error:
-            raise BrainError("Claude is busy") from error
-        except anthropic.APIStatusError as error:
-            raise BrainError(f"Claude answered {error.status_code}") from error
-        except anthropic.APIConnectionError as error:
-            raise BrainError("Couldn't reach Claude") from error
-        if answer.stop_reason != "end_turn" or answer.parsed_output is None:
-            raise BrainError(f"Claude stopped early ({answer.stop_reason})")
-        return answer.parsed_output
+
+
+def simple_schema(shape: type[BaseModel]) -> dict:
+    """Pydantic's schema, with references and optional fields written the way Gemini prefers."""
+    whole = shape.model_json_schema()
+    shared = whole.pop("$defs", {})
+
+    def tidy(node: object) -> object:
+        if isinstance(node, list):
+            return [tidy(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            return tidy(shared[node["$ref"].rsplit("/", 1)[-1]])
+        node = dict(node)
+        options = node.pop("anyOf", None)
+        if options:
+            (real,) = [o for o in options if o != {"type": "null"}]
+            node |= real | {"type": [real["type"], "null"]}
+        if isinstance(node.get("title"), str):
+            del node["title"]
+        return {key: tidy(value) for key, value in node.items()}
+
+    return tidy(whole)
 
 
 def as_content(name: str, body: bytes) -> tuple[dict, str | None]:
-    """Turn a file into a Claude content block, plus its text when it has any."""
+    """Turn a file into a Gemini content block, plus its text when it has any."""
     kind = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if not body:
         raise Unreadable("The file is empty.")
@@ -131,6 +166,5 @@ def _text(text: str) -> dict:
     return {"type": "text", "text": text}
 
 
-def _file(block: str, media_type: str, body: bytes) -> dict:
-    data = base64.standard_b64encode(body).decode()
-    return {"type": block, "source": {"type": "base64", "media_type": media_type, "data": data}}
+def _file(block: str, mime_type: str, body: bytes) -> dict:
+    return {"type": block, "mime_type": mime_type, "data": base64.b64encode(body).decode()}
