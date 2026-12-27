@@ -53,18 +53,20 @@ class FakeBox:
         self.contents = {f.id: (f, body) for f, body in files}
         self.folder, self.fail_note = folder, fail_note
         self.notes, self.made = [], []
+        self.where = {}  # file ID to folder ID, for files the owner has moved
 
     def folder_id(self, name, parent="0"):
-        if parent != "0":
-            return f"{parent}/{name}" if (name, parent) in self.made else None
-        return self.folder
+        return self.folder if parent == "0" else self.folders(parent).get(name)
+
+    def folders(self, parent="0"):
+        return {name: f"{parent}/{name}" for name, home in self.made if home == parent}
 
     def make_folder(self, name, parent="0"):
         self.made.append((name, parent))
         return "1" if parent == "0" else f"{parent}/{name}"
 
     def files(self, folder_id):
-        return [f for f, _ in self.contents.values()]
+        return [f for f, _ in self.contents.values() if self.where.get(f.id, "1") == folder_id]
 
     def download(self, file):
         return self.contents[file.id][1]

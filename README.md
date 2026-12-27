@@ -13,6 +13,8 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
 4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and leaves a note in a `Reminders` folder in Box, with the deadline in its name and the message to the shop inside.
 
+5. You tell him what to do without leaving Box: drag a receipt into `Keep`, `Return` or `Sent back`. For `Return`, he leaves the message to the shop in Box. He notices on his next round, which is daily, at an alarm, or when you press **Check Box now** on your desk.
+
 He never sends, pays or deletes anything. You do that part.
 
 ## How he uses Fly.io
@@ -66,7 +68,7 @@ In the Fly.io dashboard, open **Connectors**, add **Box** and **Google Gemini**,
 scripts/deploy returns-elf
 ```
 
-He makes two Box folders on his first rounds: `Returns Elf` for your receipts and `Returns Elf Demo` for the samples in [`samples/`](samples/).
+He makes two Box folders on his first rounds: `Returns Elf` for your receipts and `Returns Elf Demo` for the samples in [`samples/`](samples/), which you upload into the matching folders.
 
 ### Free or paid Gemini key
 

@@ -31,10 +31,11 @@ class Box:
         self.base = base_url.rstrip("/")
 
     def folder_id(self, name: str, parent: str = "0") -> str | None:
-        for item in self._items(parent):
-            if item["type"] == "folder" and item["name"] == name:
-                return item["id"]
-        return None
+        return self.folders(parent).get(name)
+
+    def folders(self, parent: str = "0") -> dict[str, str]:
+        """Folder names and their IDs."""
+        return {i["name"]: i["id"] for i in self._items(parent) if i["type"] == "folder"}
 
     def make_folder(self, name: str, parent: str = "0") -> str:
         made = self._json(

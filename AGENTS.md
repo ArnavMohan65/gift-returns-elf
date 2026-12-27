@@ -117,6 +117,7 @@ Rules that must keep holding:
 
 - **Gemini never decides a date.** It copies what is printed and quotes the policy; `elf/dates.py` counts. Only a holiday extension may move a date later.
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
+- **A receipt's Box folder is a decision.** `Keep`, `Return` and `Sent back` sit inside the elf's folder. Only a change of folder counts, so a later choice on the desk page stands.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
 - **Public receipt reading is capped** per visitor, per day and by length (a free token count before the paid reading, because a tiny PDF can hold hundreds of pages), and uploads are never saved on the Sprite. The page must say what Google may do with them.
@@ -129,7 +130,7 @@ Checked against the Fly docs on December 27, 2026.
 - `fly sprites services register <name> --port <port> -- <command>` runs the web app. The service named `http` answers at the Sprite's URL, which is private until made public.
 - `fly sprites automations` runs a command on a cron schedule and wakes a sleeping Sprite. `--after sleep_if_woken` puts it back to sleep.
 - The Gemini connector allows `v1beta/models/...:generateContent` and refuses the newer Interactions API.
-- Box uploads through the connector go to `/upload/files/content`, everything else to `/2.0/...`. It allows files and folders only: tasks and comments get a 403, so reminders are notes in a `Reminders` folder.
+- Box uploads through the connector go to `/upload/files/content`, everything else to `/2.0/...`. It allows files and folders only: tasks and comments get a 403, so reminders are notes in a `Reminders` folder. Moving a file (PUT) also gets a 403, so only the owner can move receipts.
 - A new Sprite already has an empty service called `http`. Write the full definition; restarting alone does nothing.
 - A service restart is queued, not immediate, and one of two quick restarts can get lost. Check that the new version answers.
 - `fly sprites file push` leaves files owned by root.

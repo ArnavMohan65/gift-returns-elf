@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS gifts (
   facts TEXT, problem TEXT, deadline TEXT, basis TEXT,
   needs_check INTEGER NOT NULL DEFAULT 0,
   decision TEXT NOT NULL DEFAULT 'undecided',
-  draft_subject TEXT, draft_body TEXT, question TEXT, last_nag INTEGER
+  draft_subject TEXT, draft_body TEXT, question TEXT, last_nag INTEGER,
+  place TEXT NOT NULL DEFAULT 'undecided', noted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS diary (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL
@@ -28,6 +29,12 @@ CREATE TABLE IF NOT EXISTS diary (
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tries (day TEXT NOT NULL, visitor TEXT NOT NULL);
 """
+
+# Columns added after the first deploy, for databases that already exist.
+ADDED = {
+    "place": "TEXT NOT NULL DEFAULT 'undecided'",
+    "noted": "INTEGER NOT NULL DEFAULT 0",
+}
 
 
 @dataclass
@@ -45,6 +52,8 @@ class Gift:
     draft_body: str | None
     question: str | None
     last_nag: int | None
+    place: str  # which Box folder it was last seen in, as a decision
+    noted: bool  # whether its message to the shop has been left in Box
 
 
 class Store:
@@ -54,6 +63,9 @@ class Store:
         with self._db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            there = {row["name"] for row in db.execute("PRAGMA table_info(gifts)")}
+            for name in ADDED.keys() - there:
+                db.execute(f"ALTER TABLE gifts ADD COLUMN {name} {ADDED[name]}")
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -97,7 +109,7 @@ class Store:
                      facts = excluded.facts, problem = excluded.problem,
                      deadline = excluded.deadline, basis = excluded.basis,
                      needs_check = excluded.needs_check, draft_subject = NULL,
-                     draft_body = NULL, question = NULL, last_nag = NULL""",
+                     draft_body = NULL, question = NULL, last_nag = NULL, noted = 0""",
                 (
                     gift_id,
                     file_name,
@@ -122,6 +134,12 @@ class Store:
             raise ValueError(f"unknown decision {decision!r}")
         return self._update(gift_id, decision=decision)
 
+    def move(self, gift_id: str, place: str) -> bool:
+        """The owner moved the receipt in Box, which is a decision too."""
+        if place not in DECISIONS:
+            raise ValueError(f"unknown place {place!r}")
+        return self._update(gift_id, place=place, decision=place)
+
     def save_draft(self, gift_id: str, subject: str, body: str) -> bool:
         return self._update(gift_id, draft_subject=subject, draft_body=body)
 
@@ -129,7 +147,10 @@ class Store:
         return self._update(gift_id, question=question)
 
     def save_nag(self, gift_id: str, threshold: int) -> bool:
-        return self._update(gift_id, last_nag=threshold)
+        return self._update(gift_id, last_nag=threshold, noted=1)
+
+    def save_noted(self, gift_id: str) -> bool:
+        return self._update(gift_id, noted=1)
 
     def _update(self, gift_id: str, **values: object) -> bool:
         columns = ", ".join(f"{name} = ?" for name in values)
@@ -183,4 +204,5 @@ def _gift(row: sqlite3.Row) -> Gift:
     values["deadline"] = date.fromisoformat(deadline) if deadline else None
     values["basis"] = values["basis"] or ""
     values["needs_check"] = bool(values["needs_check"])
+    values["noted"] = bool(values["noted"])
     return Gift(**values)

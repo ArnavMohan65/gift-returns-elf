@@ -21,6 +21,17 @@ log = logging.getLogger("elf")
 OPEN = ("undecided", "return")
 MAX_READS_PER_ROUND = 15
 REMINDERS = "Reminders"
+FOLDERS = {"keep": "Keep", "return": "Return", "done": "Sent back"}
+MOVED = {
+    "undecided": "Back to dithering, then.",
+    "keep": "I'll stop fretting about it.",
+    "return": "I'll get the message to the shop ready.",
+    "done": "Off it goes. One less thing to fret about.",
+}
+WOKEN = {
+    "alarm": "My alarm went off, so I got up.",
+    "daily": "Time for my daily look in the Box folder.",
+}
 
 
 def make_rounds(
@@ -29,8 +40,11 @@ def make_rounds(
     box: Box | None = None,
     brain: Brain | None = None,
     set_alarm: Callable[[str, datetime | None, list[str]], bool] = alarm.set_alarm,
+    woken_by: str | None = None,
 ) -> bool:
     """Do one round. Returns False if something stopped it short."""
+    if woken_by:
+        store.write_diary("woke", WOKEN[woken_by])
     try:
         box = box or Box(find("box").base_url)
         brain = brain or Brain(find("gemini"), config.model)
@@ -40,7 +54,7 @@ def make_rounds(
 
     try:
         fresh = _look_in_box(config, store, box, brain)
-        acted = _act(config, store, box, brain)
+        acted = _act(config, store, box, brain) + _leave_letters(config, store, box)
     except (BoxError, BrainError) as error:
         store.write_diary("trouble", f"I had to stop early. {error}.")
         return False
@@ -54,11 +68,8 @@ def make_rounds(
 
 
 def _look_in_box(config: Config, store: Store, box: Box, brain: Brain) -> int:
-    folder = box.folder_id(config.box_folder)
-    if folder is None:
-        folder = box.make_folder(config.box_folder)
-        store.write_diary("box", f"Made a Box folder called “{config.box_folder}”.")
-    files = box.files(folder)
+    placed = _sorted_by_folder(config, store, box)
+    files = [file for group in placed.values() for file in group]
 
     for name in store.forget_missing({f.id for f in files}):
         store.write_diary("box", f"{name} left the Box folder, so I let it go.")
@@ -67,7 +78,39 @@ def _look_in_box(config: Config, store: Store, box: Box, brain: Brain) -> int:
     fresh = [f for f in files if known.get(f.id) != f.sha1][:MAX_READS_PER_ROUND]
     for file in fresh:
         _read_one(store, box, brain, file)
-    return len(fresh)
+    return len(fresh) + _notice_moves(store, placed)
+
+
+def _sorted_by_folder(config: Config, store: Store, box: Box) -> dict[str, list[BoxFile]]:
+    """Receipts by what the owner decided. Loose ones in the main folder are undecided."""
+    home = box.folder_id(config.box_folder)
+    if home is None:
+        home = box.make_folder(config.box_folder)
+        store.write_diary("box", f"Made a Box folder called “{config.box_folder}”.")
+    placed = {"undecided": box.files(home)}
+    there = box.folders(home)
+    for decision, name in FOLDERS.items():
+        if name in there:
+            placed[decision] = box.files(there[name])
+        else:
+            box.make_folder(name, home)
+    return placed
+
+
+def _notice_moves(store: Store, placed: dict[str, list[BoxFile]]) -> int:
+    """Moving a receipt between folders in Box is how the owner tells the elf what to do."""
+    gifts = {g.id: g for g in store.gifts()}
+    moved = 0
+    for decision, files in placed.items():
+        for gift in (gifts[f.id] for f in files if f.id in gifts):
+            if gift.place == decision:
+                continue
+            store.move(gift.id, decision)
+            item = gift.facts.item if gift.facts else gift.file_name
+            where = FOLDERS.get(decision, "the main folder")
+            store.write_diary("box", f"{item} is in {where} in Box now. {MOVED[decision]}")
+            moved += 1
+    return moved
 
 
 def _read_one(store: Store, box: Box, brain: Brain, file: BoxFile) -> None:
@@ -160,19 +203,38 @@ def _carry_out(
         return store.save_question(gift.id, text[:300])
     if action.kind == "remind" and rules["reminder_due"]:
         rules["reminder_due"] = False
-        _remind(config, box, store.gift(gift.id), text[:300])
+        _leave_note(config, box, store.gift(gift.id), text[:300])
         store.save_nag(gift.id, due[gift.id])
         store.write_diary("nudge", f"Left a reminder in Box: {text[:200]}")
         return True
     return False
 
 
-def _remind(config: Config, box: Box, gift: Gift, message: str) -> None:
-    """Leave a note in Box whose name alone says what to do and by when."""
+def _leave_letters(config: Config, store: Store, box: Box) -> int:
+    """Put the message to the shop in Box for each gift the owner has decided to return."""
+    today, left = config.today(), 0
+    for gift in store.gifts():
+        late = gift.deadline is not None and gift.deadline < today
+        if gift.decision != "return" or not gift.draft_body or gift.noted or late:
+            continue
+        _leave_note(config, box, gift, f"You're returning this: {gift.facts.item}.")
+        store.save_noted(gift.id)
+        store.write_diary("box", f"Left the message to the shop in Box for {gift.facts.item}.")
+        left += 1
+    return left
+
+
+def note_name(gift: Gift) -> str:
+    """A file name that says what to do and by when, without opening it."""
+    when = f"Return by {gift.deadline:%Y-%m-%d}" if gift.deadline else "Return, date unknown"
+    return f"{when} - {gift.file_name.removesuffix('.txt')[:180]}.txt"
+
+
+def _leave_note(config: Config, box: Box, gift: Gift, message: str) -> None:
     home = box.folder_id(config.box_folder) or box.make_folder(config.box_folder)
     folder = box.folder_id(REMINDERS, home) or box.make_folder(REMINDERS, home)
-    name = f"Return by {gift.deadline:%Y-%m-%d} - {gift.file_name.removesuffix('.txt')[:180]}.txt"
-    lines = [message, "", f"Last day to return it: {gift.deadline:%B %-d, %Y}", gift.basis]
+    last_day = f"{gift.deadline:%B %-d, %Y}" if gift.deadline else "not known"
+    lines = [message, "", f"Last day to return it: {last_day}", gift.basis]
     if gift.draft_body:
         lines += [
             "",
@@ -182,7 +244,7 @@ def _remind(config: Config, box: Box, gift: Gift, message: str) -> None:
             "",
             gift.draft_body,
         ]
-    box.leave_note(folder, name, "\n".join(lines) + "\n")
+    box.leave_note(folder, note_name(gift), "\n".join(lines) + "\n")
 
 
 def _set_own_alarm(config: Config, store: Store, set_alarm: Callable) -> None:
@@ -192,7 +254,8 @@ def _set_own_alarm(config: Config, store: Store, set_alarm: Callable) -> None:
     if stamp == store.meta("alarm"):
         return
     root = Path(__file__).resolve().parent.parent
-    run = f"cd {root} && ELF_DATA={config.data_dir} {sys.executable} -m elf rounds {config.mode}"
+    task = f"-m elf rounds {config.mode} --woken-by alarm"
+    run = f"cd {root} && ELF_DATA={config.data_dir} {sys.executable} {task}"
     if set_alarm(f"elf-alarm-{config.mode}", when, ["/bin/sh", "-c", run]):
         store.set_meta("alarm", stamp)
         if when:

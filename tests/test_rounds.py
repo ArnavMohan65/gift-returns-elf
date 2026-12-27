@@ -1,9 +1,10 @@
+import sqlite3
 import unittest
 from datetime import date
 
 from elf.box import BoxError
 from elf.brain import Action, BrainError, Plan, Unreadable
-from elf.rounds import make_rounds
+from elf.rounds import FOLDERS, REMINDERS, make_rounds
 from tests.helpers import FakeBox, FakeBrain, a_file, config, facts, new_store
 
 
@@ -27,6 +28,7 @@ class Rounds(unittest.TestCase):
         def set_alarm(name, when, command):
             self.assertEqual(name, "elf-alarm-desk")
             self.assertIn(f"ELF_DATA={self.config.data_dir}", command[-1])
+            self.assertIn("--woken-by alarm", command[-1])
             self.alarms.append(when)
             return True
 
@@ -91,6 +93,67 @@ class Rounds(unittest.TestCase):
         self.go(box, FakeBrain(plan=rogue))
         self.assertEqual([n[2].split("\n")[0] for n in box.notes], ["one"])
 
+    def test_moving_a_receipt_in_box_is_a_decision(self):
+        box, brain = FakeBox([a_file()]), FakeBrain(plan=every_action)
+        self.go(box, brain)
+        self.assertEqual({n for n, home in box.made if home == "1"}, {*FOLDERS.values(), REMINDERS})
+        for folder, decision in (("Sent back", "done"), ("Keep", "keep"), ("Return", "return")):
+            box.where["f1"] = f"1/{folder}"
+            self.go(box, brain)
+            self.assertEqual(self.store.gift("f1").decision, decision)
+        self.store.decide("f1", "keep")
+        self.go(box, brain)
+        self.assertEqual(self.store.gift("f1").decision, "keep", "a later choice on the page wins")
+        del box.where["f1"]
+        self.go(box, brain)
+        self.assertEqual(self.store.gift("f1").decision, "undecided")
+        self.assertEqual(len(brain.reads), 1, "moving a receipt doesn't mean reading it again")
+
+    def test_return_folder_puts_the_message_in_box_once(self):
+        # 31 days left, so no reminder is due and only the folder can cause a note.
+        brain = FakeBrain(facts(return_window_days=58), plan=every_action)
+        box = FakeBox([a_file()])
+        self.go(box, brain)
+        self.assertEqual(box.notes, [])
+        box.where["f1"] = "1/Return"
+        self.go(box, brain)
+        self.go(box, brain)
+        ((folder, name, note),) = box.notes
+        self.assertEqual((folder, name), ("1/Reminders", "Return by 2027-01-28 - fish.txt"))
+        self.assertIn("draft text", note)
+
+    def test_return_without_a_date_still_gets_its_message(self):
+        brain = FakeBrain(facts(return_window_days=None), plan=every_action)
+        box = FakeBox([a_file()])
+        box.where["f1"] = "1/Return"
+        self.go(box, brain)
+        self.go(box, brain)
+        self.assertEqual([n[1] for n in box.notes], ["Return, date unknown - fish.txt"])
+
+    def test_failed_message_is_tried_again(self):
+        brain = FakeBrain(facts(return_window_days=58), plan=every_action)
+        box = FakeBox([a_file()], fail_note=True)
+        self.go(box, brain)
+        box.where["f1"] = "1/Return"
+        self.assertFalse(self.go(box, brain))
+        box.fail_note = False
+        self.assertTrue(self.go(box, brain))
+        self.assertEqual(len(box.notes), 1)
+
+    def test_diary_says_when_an_alarm_woke_him(self):
+        make_rounds(self.config, self.store, FakeBox(), FakeBrain(), lambda *_: True, "alarm")
+        self.assertIn("woke", [d["kind"] for d in self.store.diary()])
+        self.go(FakeBox(), FakeBrain())
+        self.assertEqual([d["kind"] for d in self.store.diary()].count("woke"), 1)
+
+    def test_older_databases_are_upgraded(self):
+        self.go(FakeBox([a_file()]), FakeBrain())
+        with sqlite3.connect(self.config.db_path) as db:
+            db.execute("ALTER TABLE gifts DROP COLUMN place")
+            db.execute("ALTER TABLE gifts DROP COLUMN noted")
+        gift = new_store(self.config).gift("f1")
+        self.assertEqual((gift.place, gift.noted), ("undecided", False))
+
     def test_unmatched_quote_is_flagged(self):
         self.go(FakeBox([a_file()]), FakeBrain(checked=False))
         self.assertTrue(self.store.gift("f1").needs_check)
@@ -104,7 +167,7 @@ class Rounds(unittest.TestCase):
     def test_missing_folder_is_created(self):
         box = FakeBox(folder=None)
         self.go(box, FakeBrain())
-        self.assertEqual(box.made, [("Returns Elf", "0")])
+        self.assertEqual(box.made[0], ("Returns Elf", "0"))
 
     def test_gemini_failure_is_recorded_and_retried_next_time(self):
         self.assertFalse(self.go(FakeBox([a_file()]), FakeBrain(BrainError("Gemini is busy"))))

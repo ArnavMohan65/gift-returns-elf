@@ -40,14 +40,20 @@ service() { # name mode port
 service http demo 8080
 service desk desk 8090
 
-# A daily look for new receipts. The elf sets his deadline alarm himself.
-morning() { # mode minute
-  sprite-env automation get "morning-$1" >/dev/null 2>&1 && return 0
-  sprite-env automation create "morning-$1" --cron "$2 8 * * *" --exec --timeout 600 \
+# A daily look for new receipts, well after the 09:00 deadline alarm he sets himself.
+daily() { # mode minute
+  verb=create
+  if sprite-env automation get "daily-$1" >/dev/null 2>&1; then verb=update; fi
+  sprite-env automation "$verb" "daily-$1" --cron "$2 17 * * *" --exec --timeout 600 \
     --after sleep_if_woken -- /bin/sh -c \
-    "cd $app && ELF_DATA=/home/sprite/elf-data .venv/bin/python -m elf rounds $1" >/dev/null
+    "cd $app && ELF_DATA=/home/sprite/elf-data .venv/bin/python -m elf rounds $1 --woken-by daily" \
+    >/dev/null
+  # The name this script used before.
+  if sprite-env automation get "morning-$1" >/dev/null 2>&1; then
+    sprite-env automation delete "morning-$1" >/dev/null
+  fi
 }
-morning demo 0
-morning desk 15
+daily demo 0
+daily desk 15
 
 echo "Both services run version $version."

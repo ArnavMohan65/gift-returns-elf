@@ -13,10 +13,10 @@ from pathlib import Path
 
 from .brain import Brain, BrainError, TooLong, Unreadable
 from .config import Config
-from .dates import days_left
+from .dates import NAG_DAYS, days_left
 from .facts import ReceiptFacts
 from .gateway import NotConnected, find
-from .rounds import judge, make_rounds
+from .rounds import judge, make_rounds, note_name
 from .store import DECISIONS, Gift, Store
 
 log = logging.getLogger("elf")
@@ -75,6 +75,7 @@ class Desk:
             "can_try": self.config.can_try,
             "folder": self.config.box_folder,
             "alarm": self.store.meta("alarm"),
+            "nag_days": NAG_DAYS,
             "last_round": self.store.meta("last_round"),
             "busy": self.busy.locked(),
             "gifts": [self._show(g, today) for g in self.store.gifts()],
@@ -94,7 +95,7 @@ class Desk:
         }
         if gift.facts:
             found = (gift.deadline, gift.basis, gift.needs_check)
-            shown |= describe(gift.facts, found, today)
+            shown |= describe(gift.facts, found, today) | {"note": note_name(gift)}
         return shown
 
     def decide(self, body: dict) -> dict:
