@@ -1,3 +1,5 @@
+import { rehomed, settled } from "/sums.js";
+
 // Draws the sweater one stitch at a time. He has a face, and he knows what's coming.
 
 const COLS = 96;
@@ -53,11 +55,12 @@ export function wear(gift) {
   // How much of the patch is gone, from 0 (whole) to 1 (a hole).
   if (settled(gift)) return 0;
   if (gift.days_left === null || gift.days_left === undefined) return 0.12;
-  if (gift.days_left < 0) return 1;
+  if (gift.days_left < 0) return patched(gift) ? 0 : 1;
   return Math.max(0, Math.min(0.8, 0.8 * (1 - gift.days_left / 21)));
 }
 
-const settled = (gift) => gift.decision === "keep" || gift.decision === "done";
+// A hole gets a few days of moths before he sews the parcel over it.
+const patched = (gift) => rehomed(gift) && (gift.decision === "regift" || gift.days_left <= -3);
 
 function noise(seed, x, y) {
   let h = seed ^ Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263);
@@ -226,7 +229,7 @@ export class Sweater {
     ctx.lineWidth = size * 0.5;
     ctx.lineCap = "round";
     spots.forEach((s, i) => {
-      if (settled(this.gifts[i])) for (const [dx, dy] of [[0, 0], [PATCH, 0], [0, PATCH], [PATCH, PATCH]]) this.pompom(ctx, s.x + dx, s.y + dy, 1.7, "gold");
+      if (settled(this.gifts[i]) && !patched(this.gifts[i])) for (const [dx, dy] of [[0, 0], [PATCH, 0], [0, PATCH], [PATCH, PATCH]]) this.pompom(ctx, s.x + dx, s.y + dy, 1.7, "gold");
     });
     this.pompom(ctx, 17, 9, 4, "gold");
     this.pompom(ctx, COLS - 17, 9, 4, "gold");
@@ -240,6 +243,12 @@ export class Sweater {
     const edge = px === 0 || py === 0 || px === PATCH - 1 || py === PATCH - 1;
     const safe = settled(gift);
     const seed = seedOf(gift.id);
+    if (patched(gift)) {
+      // Brown paper, a pink bow and stitches nobody is proud of.
+      const bow = PICTURES.present[py - 2]?.[px - 2] === "y";
+      this.put(ctx, x, y, edge ? ((px + py) % 3 ? "cream" : "dark") : bow ? "pink" : (px + py) % 5 ? "brown" : "orange");
+      return;
+    }
     const base = safe ? "gold" : ["cream", "pink", "blue", "lime"][(at + Math.floor(at / ACROSS)) % 4];
     const letter = (PICTURES[gift.motif] || PICTURES.present)[py - 2]?.[px - 2];
     let yarn = edge ? (safe ? "green" : "dark") : LETTERS[letter] || base;

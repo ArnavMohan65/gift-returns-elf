@@ -75,6 +75,10 @@ button:disabled, input:disabled + .button { opacity: .55; cursor: wait; }
 .fine, .safe { background: var(--green); color: #fff; }
 .check { background: #ffd0e4; }
 .from { font-weight: bold; }
+.home { margin-top: .6rem; padding: .5rem .7rem; background: #ead2ac; border: 3px dashed var(--ink); }
+.home p { margin-top: .3rem; }
+.home .never { font-weight: bold; color: var(--red); }
+#events .gift { background: #ead2ac; border: 0; border-top: 2px dotted var(--ink); }
 .warn { padding: .3rem .6rem; background: #ffd0e4; }
 blockquote { margin: 0; padding-left: .8rem; border-left: 5px solid var(--gold); font-size: .95rem; overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: bold; min-height: 32px; }

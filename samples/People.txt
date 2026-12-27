@@ -1,0 +1,9 @@
+# Made-up people for the demo.
+# name | birthday | what they like | who they know
+Aunt Carol | May 2 | bingo, singing along | Susan, Grandpa Joe
+Susan | Jan 30 | gin, bird watching | Aunt Carol
+Grandpa Joe | Feb 11 | fishing, shouting at the radio | Aunt Carol
+Cousin Dave | Jan 24 | karaoke, loud shirts | Mia
+Mia | Feb 8 | long baths, true crime | Cousin Dave
+Linda from work | Jan 20 | gadgets, being on time |
+Raj | Feb 3 | pickles, gardening |

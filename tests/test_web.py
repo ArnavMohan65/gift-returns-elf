@@ -63,7 +63,7 @@ class Web(unittest.TestCase):
 
     def test_every_script_the_page_needs_is_served(self):
         self.start("demo")
-        for path in ("/", "/style.css", "/app.js", "/knit.js", "/sums.js"):
+        for path in ("/", "/style.css", "/app.js", "/knit.js", "/scream.js", "/sums.js"):
             with urllib.request.urlopen(self.base + path, timeout=5) as answer:
                 self.assertEqual(answer.status, 200, path)
 

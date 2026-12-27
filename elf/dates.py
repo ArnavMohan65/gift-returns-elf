@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -10,6 +11,8 @@ from .facts import ReceiptFacts
 
 NAG_DAYS = (7, 3, 1, 0)
 NAG_HOUR = 9
+REFUND_DAYS = 10  # how long to wait for a refund before asking again
+REGIFT_DAYS = 7  # how long before a birthday to get the card out
 # Longer than this from purchase is more likely a misread than a real policy.
 LONGEST_PLAUSIBLE_WINDOW = 400
 
@@ -98,12 +101,11 @@ def nag_due(on: date | None, today: date, last_nag: int | None) -> int | None:
     return tightest if last_nag is None or tightest < last_nag else None
 
 
-def next_alarm(deadlines: list[date], now: datetime, tz: ZoneInfo) -> datetime | None:
-    """The next moment any gift needs a reminder, in UTC."""
-    times = (
-        datetime.combine(on - timedelta(days=n), time(NAG_HOUR), tzinfo=tz)
-        for on in deadlines
-        for n in NAG_DAYS
-    )
+def next_alarm(
+    deadlines: list[date], now: datetime, tz: ZoneInfo, others: Iterable[date] = ()
+) -> datetime | None:
+    """The next moment anything needs doing, in UTC. `others` are days to wake on as they are."""
+    days = [on - timedelta(days=n) for on in deadlines for n in NAG_DAYS] + list(others)
+    times = [datetime.combine(day, time(NAG_HOUR), tzinfo=tz) for day in days]
     upcoming = [t for t in times if t > now]
     return min(upcoming).astimezone(ZoneInfo("UTC")) if upcoming else None

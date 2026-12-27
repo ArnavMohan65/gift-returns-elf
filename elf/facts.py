@@ -33,6 +33,9 @@ class ReceiptFacts(BaseModel):
     policy_quote: str | None = Field(
         description="The return policy sentence, copied word for word from the receipt."
     )
+    given_by: str | None = Field(
+        default=None, description="Who gave this present, if the receipt or a gift tag says."
+    )
     motif: Motif = Field(description="The picture that best matches the item.")
 
 

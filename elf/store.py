@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .facts import ReceiptFacts
 
-DECISIONS = ("undecided", "keep", "return", "done")
+DECISIONS = ("undecided", "keep", "return", "done", "refunded", "regift")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS gifts (
@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS gifts (
   needs_check INTEGER NOT NULL DEFAULT 0,
   decision TEXT NOT NULL DEFAULT 'undecided',
   draft_subject TEXT, draft_body TEXT, question TEXT, last_nag INTEGER,
-  place TEXT NOT NULL DEFAULT 'undecided', noted INTEGER NOT NULL DEFAULT 0
+  place TEXT NOT NULL DEFAULT 'undecided', noted INTEGER NOT NULL DEFAULT 0,
+  regift TEXT, regift_noted INTEGER NOT NULL DEFAULT 0,
+  sent_on TEXT, chased INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS diary (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL
@@ -34,6 +36,10 @@ CREATE TABLE IF NOT EXISTS tries (day TEXT NOT NULL, visitor TEXT NOT NULL);
 ADDED = {
     "place": "TEXT NOT NULL DEFAULT 'undecided'",
     "noted": "INTEGER NOT NULL DEFAULT 0",
+    "regift": "TEXT",
+    "regift_noted": "INTEGER NOT NULL DEFAULT 0",
+    "sent_on": "TEXT",
+    "chased": "INTEGER NOT NULL DEFAULT 0",
 }
 
 
@@ -54,6 +60,10 @@ class Gift:
     last_nag: int | None
     place: str  # which Box folder it was last seen in, as a decision
     noted: bool  # whether its message to the shop has been left in Box
+    regift: dict | None  # who could have it instead, or why nobody can yet
+    regift_noted: bool
+    sent_on: date | None  # when the wait for a refund began
+    chased: bool
 
 
 class Store:
@@ -109,7 +119,8 @@ class Store:
                      facts = excluded.facts, problem = excluded.problem,
                      deadline = excluded.deadline, basis = excluded.basis,
                      needs_check = excluded.needs_check, draft_subject = NULL,
-                     draft_body = NULL, question = NULL, last_nag = NULL, noted = 0""",
+                     draft_body = NULL, question = NULL, last_nag = NULL, noted = 0, regift = NULL,
+                     regift_noted = 0""",
                 (
                     gift_id,
                     file_name,
@@ -132,13 +143,42 @@ class Store:
     def decide(self, gift_id: str, decision: str) -> bool:
         if decision not in DECISIONS:
             raise ValueError(f"unknown decision {decision!r}")
-        return self._update(gift_id, decision=decision)
+        return self._decide(gift_id, decision)
 
     def move(self, gift_id: str, place: str) -> bool:
         """The owner moved the receipt in Box, which is a decision too."""
         if place not in DECISIONS:
             raise ValueError(f"unknown place {place!r}")
-        return self._update(gift_id, place=place, decision=place)
+        return self._decide(gift_id, place, place=place)
+
+    def _decide(self, gift_id: str, decision: str, **values: str) -> bool:
+        if decision != "done":
+            values |= {"sent_on": None, "chased": 0}
+        return self._update(gift_id, decision=decision, **values)
+
+    def rename(self, gift_id: str, file_name: str) -> bool:
+        """The file name may say who gave the gift, so any plan for it starts again."""
+        return self._update(gift_id, file_name=file_name, regift=None, regift_noted=0)
+
+    def save_regift(self, gift_id: str, plan: dict) -> bool:
+        return self._update(gift_id, regift=json.dumps(plan), regift_noted=0)
+
+    def save_regift_noted(self, gift_id: str) -> bool:
+        return self._update(gift_id, regift_noted=1)
+
+    def forget_regifts(self) -> None:
+        with self._db() as db:
+            db.execute("UPDATE gifts SET regift = NULL, regift_noted = 0")
+
+    def start_refund_clocks(self, today: date) -> None:
+        with self._db() as db:
+            db.execute(
+                "UPDATE gifts SET sent_on = ? WHERE decision = 'done' AND sent_on IS NULL",
+                (today.isoformat(),),
+            )
+
+    def save_chase(self, gift_id: str, subject: str, body: str) -> bool:
+        return self._update(gift_id, draft_subject=subject, draft_body=body, chased=1)
 
     def save_draft(self, gift_id: str, subject: str, body: str) -> bool:
         return self._update(gift_id, draft_subject=subject, draft_body=body)
@@ -204,5 +244,8 @@ def _gift(row: sqlite3.Row) -> Gift:
     values["deadline"] = date.fromisoformat(deadline) if deadline else None
     values["basis"] = values["basis"] or ""
     values["needs_check"] = bool(values["needs_check"])
-    values["noted"] = bool(values["noted"])
+    for flag in ("noted", "regift_noted", "chased"):
+        values[flag] = bool(values[flag])
+    values["regift"] = json.loads(values["regift"]) if values["regift"] else None
+    values["sent_on"] = date.fromisoformat(values["sent_on"]) if values["sent_on"] else None
     return Gift(**values)

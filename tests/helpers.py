@@ -4,9 +4,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from elf.box import BoxError, BoxFile
-from elf.brain import Plan
+from elf.brain import Match, Plan
 from elf.config import Config
 from elf.facts import ReceiptFacts
+from elf.regift import PEOPLE_FILE
 from elf.store import Store
 
 QUOTE = "Return within 30 days of purchase."
@@ -72,6 +73,9 @@ class FakeBox:
         return self.contents[file.id][1]
 
     def leave_note(self, folder_id, name, text):
+        if name == PEOPLE_FILE:
+            self.template = text
+            return
         if self.fail_note:
             raise BoxError(403, "save a reminder")
         self.notes.append((folder_id, name, text))
@@ -89,6 +93,13 @@ class FakeBrain:
         if isinstance(self.reading, Exception):
             raise self.reading
         return self.reading, self.checked
+
+    def match_regifts(self, presents):
+        self.presents = presents
+        return [
+            Match(gift_id=p["gift_id"], person=p["candidates"][0]["name"], why="Suits.", card="Hi!")
+            for p in presents
+        ]
 
     def plan_round(self, pile):
         self.piles.append(pile)

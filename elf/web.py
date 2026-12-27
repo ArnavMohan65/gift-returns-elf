@@ -13,10 +13,10 @@ from pathlib import Path
 
 from .brain import Brain, BrainError, TooLong, Unreadable
 from .config import Config
-from .dates import NAG_DAYS, days_left
+from .dates import NAG_DAYS, REFUND_DAYS, REGIFT_DAYS, days_left
 from .facts import ReceiptFacts
 from .gateway import NotConnected, find
-from .rounds import judge, make_rounds, note_name
+from .rounds import judge, make_rounds, note_name, regift_on
 from .store import DECISIONS, Gift, Store
 
 log = logging.getLogger("elf")
@@ -28,6 +28,7 @@ PAGES = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/knit.js": ("knit.js", "text/javascript; charset=utf-8"),
+    "/scream.js": ("scream.js", "text/javascript; charset=utf-8"),
     "/sums.js": ("sums.js", "text/javascript; charset=utf-8"),
 }
 MAX_UPLOAD = 4 * 1024 * 1024
@@ -77,6 +78,8 @@ class Desk:
             "folder": self.config.box_folder,
             "alarm": self.store.meta("alarm"),
             "nag_days": NAG_DAYS,
+            "refund_days": REFUND_DAYS,
+            "regift_days": REGIFT_DAYS,
             "last_round": self.store.meta("last_round"),
             "busy": self.busy.locked(),
             "gifts": [self._show(g, today) for g in self.store.gifts()],
@@ -97,13 +100,25 @@ class Desk:
         if gift.facts:
             found = (gift.deadline, gift.basis, gift.needs_check)
             shown |= describe(gift.facts, found, today) | {"note": note_name(gift)}
+            shown["regift"] = self._show_regift(gift, today)
+            if gift.sent_on:
+                shown["refund_in"] = REFUND_DAYS - (today - gift.sent_on).days
         return shown
+
+    def _show_regift(self, gift: Gift, today) -> dict | None:
+        if not gift.regift or "stuck" in gift.regift:
+            return gift.regift
+        on = regift_on(gift, today)
+        plan = {k: gift.regift[k] for k in ("to", "why", "card", "never")}
+        return plan | {"on": on.isoformat() if on else None, "days": days_left(on, today)}
 
     def decide(self, body: dict) -> dict:
         self._owner_only()
         decision, wanted = body.get("decision"), body.get("id")
         if decision not in DECISIONS:
-            raise Refused(HTTPStatus.BAD_REQUEST, "Pick keep, return, done or undecided.")
+            raise Refused(
+                HTTPStatus.BAD_REQUEST, "Pick keep, return, done, refunded, regift or undecided."
+            )
         today = self.config.today()
         for gift in self.store.gifts():
             if self._show(gift, today)["id"] == wanted:

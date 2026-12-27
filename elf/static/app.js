@@ -1,4 +1,5 @@
-import { cash, eventsOn, hemText, settled, totals } from "/sums.js";
+import { scream } from "/scream.js";
+import { cash, eventsOn, hemText, rehomed, settled, totals } from "/sums.js";
 import { knitTitle, patchAt, Sweater, wallpaper } from "/knit.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,13 +10,15 @@ const SAMPLE = `THE GLOWING GOOSE - Lamps & Regret
 Order GG-20418          Dec 14, 2026
 1 x Light-up goose lamp        $39.00
 Returns accepted within 45 days of purchase with this receipt.`;
-const LABELS = { keep: "Keeping it", return: "Returning it", done: "Sent back" };
+const LABELS = { keep: "Keeping it", return: "Returning it", done: "Sent back", refunded: "Money back", regift: "Regifting it" };
 
 let pile = { gifts: [], diary: [] };
 let mine = null; // a visitor's own receipt, held only in this tab
 const choices = new Map(); // demo decisions, held only in this tab
 let skip = 0; // days ahead the visitor is pretending to be
 let playing = null;
+let loud = false;
+let lostBefore = null;
 
 function make(tag, text, className) {
   const node = document.createElement(tag);
@@ -38,7 +41,13 @@ function urgency(gift) {
 
 function gifts() {
   const all = pile.gifts.map((g) => ({ ...g, decision: choices.get(g.id) || g.decision }));
-  const later = (g) => (typeof g.days_left === "number" ? { ...g, days_left: g.days_left - skip } : g);
+  const less = (n) => (typeof n === "number" ? n - skip : n);
+  const later = (g) => ({
+    ...g,
+    days_left: less(g.days_left),
+    refund_in: g.decision === "done" ? less(g.refund_in ?? pile.refund_days) : undefined,
+    regift: g.regift && { ...g.regift, days: less(g.regift.days) },
+  });
   return (mine ? [mine, ...all] : all).map(later);
 }
 
@@ -51,10 +60,10 @@ function dayAhead(days) {
 const short = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const shortDay = (iso) => short.format(new Date(`${iso}T00:00:00Z`));
 
-const ahead = (offset) => eventsOn(gifts().filter((g) => !g.problem), offset - skip, pile.nag_days).map((e) => ({ ...e, on: dayAhead(offset) }));
+const ahead = (offset) => eventsOn(gifts().filter((g) => !g.problem), offset - skip, pile.nag_days, pile.regift_days).map((e) => ({ ...e, on: dayAhead(offset) }));
 
 function showTime() {
-  const furthest = Math.max(6, ...pile.gifts.concat(mine || []).map((g) => g.days_left ?? 0)) + 1;
+  const furthest = Math.max(6, ...pile.gifts.concat(mine || []).map((g) => g.days_left ?? 0)) + 3;
   $("skip").max = Math.min(furthest, 90);
   $("skip").value = skip;
   const label = skip ? `${shortDay(dayAhead(skip))}, ${skip} ${skip === 1 ? "day" : "days"} on` : "Today";
@@ -139,7 +148,11 @@ function tag(gift) {
   if (gift.quote) card.append(make("blockquote", gift.quote));
   if (gift.question) card.append(make("p", `The elf asks: ${gift.question}`, "warn"));
 
-  if (gift.draft && gift.decision !== "keep" && gift.decision !== "done" && !(gift.days_left < 0)) {
+  if (gift.regift && (!settled(gift) || gift.decision === "regift")) card.append(...regiftPlan(gift));
+
+  // Once a gift has gone back, the only message left to show is the one chasing the refund.
+  const chasing = gift.decision === "done" && pile.gifts.find((g) => g.id === gift.id)?.refund_in <= 0;
+  if (gift.draft && (chasing || (!settled(gift) && !(gift.days_left < 0)))) {
     const more = make("details");
     more.append(make("summary", "Message to the shop"));
     more.append(make("p", gift.draft.subject, "subject"), make("p", gift.draft.body, "letter"));
@@ -160,7 +173,8 @@ function tag(gift) {
   const buttons = make("div", "", "row");
   buttons.setAttribute("role", "group");
   buttons.setAttribute("aria-label", `What to do with ${gift.item}`);
-  for (const [value, text] of [["keep", "Keep"], ["return", "Return"], ["done", "Sent back"]]) {
+  const sent = gift.decision === "done" || gift.decision === "refunded";
+  for (const [value, text] of [["keep", "Keep"], ["return", "Return"], ["done", "Sent back"], sent ? ["refunded", "Refunded"] : ["regift", "Regift"]]) {
     const button = make("button", text, "choice");
     button.type = "button";
     button.setAttribute("aria-pressed", String(gift.decision === value));
@@ -169,6 +183,22 @@ function tag(gift) {
   }
   card.append(buttons);
   return card;
+}
+
+function regiftPlan(gift) {
+  const plan = gift.regift;
+  if (plan.stuck) return [make("p", plan.stuck, "warn")];
+  const box = make("div", "", "home");
+  const when = plan.on ? ` for their birthday, ${shortDay(plan.on)}` : "";
+  box.append(make("b", `${rehomed(gift) ? "New home" : "Plan B"}: ${plan.to}${when}`), make("p", plan.why));
+  const never = Object.entries(plan.never).map(([name, because]) => `${name} (${because})`);
+  if (never.length) box.append(make("p", `Never: ${never.join(", ")}.`, "never"));
+  if (plan.card) {
+    const more = make("details");
+    more.append(make("summary", "Birthday card"), make("p", plan.card, "letter"));
+    box.append(more);
+  }
+  return [box];
 }
 
 async function decide(gift, decision, pressed) {
@@ -186,7 +216,7 @@ async function decide(gift, decision, pressed) {
     }
   }
   show();
-  const names = { keep: "Keep", return: "Return", done: "Sent back" };
+  const names = { keep: "Keep", return: "Return", done: "Sent back", refunded: "Refunded", regift: "Regift" };
   for (const b of document.querySelectorAll(`#gift-${CSS.escape(gift.id)} .choice`)) {
     if (b.textContent === names[pressed]) b.focus();
   }
@@ -198,6 +228,9 @@ function show() {
   const sums = totals(knitted);
   sweater.draw(knitted, hemText(sums));
   title(sums);
+  const lost = knitted.filter((g) => !settled(g) && g.days_left < 0).length;
+  if (loud && lostBefore !== null && lost > lostBefore) scream();
+  lostBefore = lost;
 
   const open = knitted.filter((g) => !settled(g) && g.days_left >= 0 && g.return_by);
   const first = open.sort((a, b) => a.days_left - b.days_left)[0];
@@ -205,7 +238,7 @@ function show() {
   $("next").textContent = first
     ? `${first.item} goes first. ${urgency(first)[0]}. ${moan[sweater.mood]}`
     : sums.lost ? "Well. That's my best wool gone." : all.length ? "Nothing is unravelling. Have some cocoa." : "No gifts yet.";
-  $("money").replaceChildren(...[["At risk", sums.risk], ["Lost", sums.lost], ["Sent back", sums.back]].map(([name, value]) => {
+  $("money").replaceChildren(...[["At risk", sums.risk], ["Lost", sums.lost], ["Refund due", sums.owed], ["Money back", sums.back]].map(([name, value]) => {
     const box = make("span", `${name} `);
     box.append(make("b", cash(sums.sign, value)));
     return box;
@@ -322,6 +355,12 @@ canvas.addEventListener("click", (event) => {
   const knitted = gifts().filter((g) => !g.problem);
   const hit = patchAt(knitted, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
   if (hit) document.getElementById(`gift-${hit.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+$("loud").addEventListener("click", () => {
+  loud = !loud;
+  $("loud").setAttribute("aria-pressed", String(loud));
+  $("loud").textContent = loud ? "Hush" : "Let me scream";
+  if (loud) scream();
 });
 $("skip").addEventListener("input", () => { stop(); jump(Number($("skip").value)); });
 $("play").addEventListener("click", play);

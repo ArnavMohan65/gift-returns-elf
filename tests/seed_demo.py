@@ -71,8 +71,10 @@ READINGS = {
 
 
 class SampleBrain(FakeBrain):
-    def read_receipt(self, name, body):
-        return READINGS[name[:2]], True
+    def read_receipt(self, name, body, longest=None):
+        text = body.decode("utf-8", errors="ignore")
+        tag = text.split("love from ")[1].strip() if "love from " in text else None
+        return READINGS[name[:2]].model_copy(update={"given_by": tag}), True
 
 
 def plan(pile):
@@ -107,7 +109,7 @@ def plan(pile):
 if __name__ == "__main__":
     settings = config.load(config.DEMO)
     store = Store(settings.db_path)
-    paths = sorted(SAMPLES.rglob("0*"))
+    paths = [*sorted(SAMPLES.rglob("0*")), SAMPLES / "People.txt"]
     box = FakeBox([(BoxFile(p.stem, p.name, p.stem, 1), p.read_bytes()) for p in paths])
     brain = SampleBrain(plan=plan)
     make_rounds(settings, store, box, brain, lambda *_: True)

@@ -12,10 +12,10 @@ Win a prize at [Fly.io Hack-mas 2026](https://fly.io/hackmas/) with a personal a
 
 Update this section whenever it changes.
 
-- Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes. The interface is a sweater that unravels as deadlines near.
+- Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes, chases the refund, and regifts what's left without it ever reaching the giver. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
 - Sprite: `returns-elf`, $3 monthly spend limit, deployed. The [demo](https://http--returns-elf--default--arnav-mohan.sprites.app) is public and the desk is private, both checked from outside. Setting its own alarm is tested there, but a real alarm has not been seen firing yet.
-- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All seven samples were read with the right dates, and a rehearsed reminder was saved to Box and then updated in place.
+- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All samples were read with the right dates. Reminders, refund messages and regift cards were rehearsed there with real Box and Gemini and a pretend date.
 - Repo: public at https://github.com/ArnavMohan65/gift-returns-elf, MIT license
 - Submitted: no
 
@@ -117,8 +117,11 @@ Rules that must keep holding:
 
 - **Gemini never decides a date.** It copies what is printed and quotes the policy; `elf/dates.py` counts. Only a holiday extension may move a date later.
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
-- **A receipt's Box folder is a decision.** `Keep`, `Return` and `Sent back` sit inside the elf's folder. Only a change of folder counts, so a later choice on the desk page stands.
-- **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder days from the server (`nag_days`), so it can't drift from what the elf really does.
+- **A receipt's Box folder is a decision.** `Keep`, `Return`, `Sent back`, `Refunded` and `Regift` sit inside the elf's folder. Only a change of folder counts, so a later choice on the desk page stands.
+- **A gift never goes back to its giver, or to anyone who knows them.** `elf/regift.py` decides, and Gemini is only given the names that are allowed. An unknown giver means no regift. Don't move this rule into a prompt.
+- **`People.txt` in Box is private to the desk's owner.** The demo has its own made-up list.
+- **A refund is chased once,** `REFUND_DAYS` after the elf first sees the gift as sent back.
+- **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder, refund and birthday days from the server, so it can't drift from what the elf really does.
 - **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
@@ -162,4 +165,5 @@ Update it in the same commit as the change that made it out of date: a decision,
 - 2026-12-27: Building the Gift Returns Elf. At least one other public entry also uses an unravelling sweater for gift returns, so what sets ours apart (Box as the inbox, waking itself, a live demo) has to show in the first few seconds.
 - 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.
+- 2026-12-27: Added regifting, refund chasing and the scream button. None of the 306 public entries we found mentioned regifting. No more features after this: polish, video and submission.
 - 2026-12-27: Aiming first at Box and Ugliest Sweater. Added the skip-ahead slider, the sweater's face and the Box decision folders instead of more connectors.
