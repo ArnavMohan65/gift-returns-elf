@@ -1,22 +1,23 @@
 # Runs inside the Sprite. The elf's memory in /home/sprite/elf-data is left alone.
 set -eu
 app=/home/sprite/elf
+sudo chown "$(id -un)" /tmp/elf.tar.gz # copied files arrive owned by root
+new=$(mktemp -d)
+trap 'rm -rf "$new" /tmp/elf.tar.gz' EXIT
+tar -xzf /tmp/elf.tar.gz -C "$new" # unpack first, so a bad bundle can't remove a working app
 mkdir -p "$app" /home/sprite/elf-data
 find "$app" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
-tar -xzf /tmp/elf.tar.gz -C "$app"
-sudo rm -f /tmp/elf.tar.gz
+cp -R "$new"/. "$app"/
 cd "$app"
 [ -x .venv/bin/python ] || python3 -m venv .venv
-.venv/bin/python -m pip install -q "anthropic==2.25.0" "tzdata==2026.6"
+.venv/bin/python -m pip install -q --disable-pip-version-check "anthropic==2.25.0" "tzdata==2026.6"
 
+# Always write the whole definition: a new Sprite has an empty service called "http".
 service() { # name mode port
-  if sprite-env services get "$1" >/dev/null 2>&1; then
-    sprite-env services restart "$1" >/dev/null
-  else
-    sprite-env services create "$1" --cmd "$app/.venv/bin/python" \
-      --args "-m,elf,serve,$2,--port,$3" --http-port "$3" --dir "$app" \
-      --env ELF_DATA=/home/sprite/elf-data >/dev/null
-  fi
+  sprite-env services create "$1" --cmd "$app/.venv/bin/python" \
+    --args "-m,elf,serve,$2,--port,$3" --http-port "$3" --dir "$app" \
+    --env ELF_DATA=/home/sprite/elf-data >/dev/null
+  sprite-env services restart "$1" >/dev/null
 }
 service http demo 8080
 service desk desk 8090
