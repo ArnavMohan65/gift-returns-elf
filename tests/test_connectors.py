@@ -53,14 +53,9 @@ class Gateway:
         self.server.server_close()
 
 
-def reply(text, status="completed"):
-    return {
-        "id": "v1_1",
-        "object": "interaction",
-        "model": "gemini-helium",
-        "status": status,
-        "steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}],
-    }
+def reply(text, ended="STOP"):
+    content = {"role": "model", "parts": [{"text": text}]}
+    return {"candidates": [{"content": content, "finishReason": ended}]}
 
 
 class BoxCalls(unittest.TestCase):
@@ -100,6 +95,11 @@ class BoxCalls(unittest.TestCase):
 
 
 class GeminiCalls(unittest.TestCase):
+    def setUp(self):
+        quick = mock.patch("elf.brain.RETRY_DELAY", 0.01)
+        quick.start()
+        self.addCleanup(quick.stop)
+
     def brain(self, gate):
         return Brain(Connector("gemini", gate.url + "/v1/gateway/gemini/c1"), "gemini-helium")
 
@@ -110,14 +110,15 @@ class GeminiCalls(unittest.TestCase):
             _, picture = self.brain(gate).read_receipt("r.png", b"png")
         self.assertEqual((found.merchant, checked), ("Bass & Co", True))
         self.assertEqual((unchecked, picture), (False, None))
-        path = gate.seen[0][1]
-        self.assertTrue(path.startswith("/v1/gateway/gemini/c1/"), path)
-        self.assertTrue(path.endswith("/interactions"), path)
+        self.assertEqual(
+            gate.seen[0][1],
+            "/v1/gateway/gemini/c1/v1beta/models/gemini-helium:generateContent",
+        )
         sent = json.loads(gate.seen[0][3])
-        self.assertEqual((sent["model"], sent["store"]), ("gemini-helium", False))
+        self.assertEqual(sent["generationConfig"]["responseMimeType"], "application/json")
         self.assertNotIn("tools", sent)
-        image = json.loads(gate.seen[2][3])["input"][0]["content"][0]
-        self.assertEqual(image, {"type": "image", "mime_type": "image/png", "data": "cG5n"})
+        image = json.loads(gate.seen[2][3])["contents"][0]["parts"][0]["inlineData"]
+        self.assertEqual(image, {"mime_type": "image/png", "data": "cG5n"})
 
     def test_no_real_key_is_ever_sent(self):
         with (
@@ -132,8 +133,9 @@ class GeminiCalls(unittest.TestCase):
             return code, {"error": {"code": "x", "message": "private detail"}}
 
         for answer in (
-            (200, reply("", "failed")),
-            (200, reply('{"is_rec', "incomplete")),
+            (200, reply("", "SAFETY")),
+            (200, {"promptFeedback": {"blockReason": "OTHER"}}),
+            (200, reply('{"is_rec', "MAX_TOKENS")),
             (200, reply("{}")),
             error(400),
             error(403),

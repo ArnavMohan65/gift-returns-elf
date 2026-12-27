@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import base64
 import json
 from typing import Literal
 
+import httpx2 as httpx
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import BaseModel, Field, ValidationError
 
 from .facts import ReceiptFacts, quote_is_real
@@ -15,6 +15,7 @@ from .gateway import Connector
 
 IMAGES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 TEXTS = ("txt", "md", "eml")
+RETRY_DELAY = 1.0
 
 READER = """You read gift receipts for the Gift Returns Elf.
 
@@ -33,11 +34,16 @@ You are given the pile as JSON. Decide what needs doing on this round:
 - draft: write a message to the shop asking to return the gift. Do this for gifts with \
 needs_draft true. Write as the gift's owner, politely and in under 90 words. Use only the \
 facts given, put [your name] where the name goes, and never invent an order number, a \
-reason or a policy. Don't say it was a gift from anyone in particular.
+reason or a policy. Say what was bought, when, and the order number, then ask how to \
+send it back. Leave out the deadline and any doubt about the policy. Put the greeting, \
+the message and the sign-off on separate lines.
 - remind: pin a reminder to the receipt. Do this for gifts with reminder_due true. One \
 sentence, starting with the item, naming the deadline date.
 - ask: put one short question to the owner. Do this only when the answer would settle a \
 missing or doubtful deadline and no question is already open.
+
+Write dates the way people do, like Jan 4, never like 2027-01-04. Tidy shop names \
+printed in capitals.
 
 Do nothing for a gift that needs nothing. Finish with a diary entry of one or two \
 sentences about this round, in your own voice. Mention only what is in the JSON.
@@ -73,8 +79,9 @@ class Brain:
             api_key="sprites",
             http_options=types.HttpOptions(
                 base_url=connector.base_url,
+                api_version="v1beta",
                 timeout=40_000,
-                retry_options=types.HttpRetryOptions(attempts=2, initial_delay=1.0),
+                retry_options=types.HttpRetryOptions(attempts=2, initial_delay=RETRY_DELAY),
             ),
         )
 
@@ -90,33 +97,31 @@ class Brain:
         return self._ask(PLANNER, [_text(json.dumps(pile, sort_keys=True))], Plan, "medium")
 
     def _ask[T: BaseModel](
-        self, system: str, content: list[dict], shape: type[T], thinking: str
+        self, system: str, content: list[types.Part], shape: type[T], thinking: str
     ) -> T:
+        # The Gemini connector allows generateContent but not the newer Interactions API.
         try:
-            answer = self.client.interactions.create(
+            answer = self.client.models.generate_content(
                 model=self.model,
-                store=False,  # the default keeps every request in the Google project
-                system_instruction=system,
-                input=content,
-                generation_config={"thinking_level": thinking},
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": simple_schema(shape),
-                },
+                contents=types.Content(role="user", parts=content),
+                config=types.GenerateContentConfig(
+                    system_instruction=system,
+                    response_mime_type="application/json",
+                    response_json_schema=simple_schema(shape),
+                    thinking_config=types.ThinkingConfig(thinking_level=thinking),
+                ),
             )
-        except Exception as error:
-            # The SDK's own error classes for this call are private, so catch at this boundary.
-            code = getattr(error, "status_code", None)
-            if code in (429, 503):
+        except errors.APIError as error:
+            if error.code in (429, 503):
                 raise BrainError("Gemini is busy or over its limit") from error
-            if code:
-                raise BrainError(f"Gemini answered {code}") from error
-            raise BrainError(f"Couldn't reach Gemini ({type(error).__name__})") from error
-        if answer.status != "completed" or not answer.output_text:
-            raise BrainError(f"Gemini stopped early ({answer.status})")
+            raise BrainError(f"Gemini answered {error.code}") from error
+        except httpx.HTTPError as error:
+            raise BrainError("Couldn't reach Gemini") from error
+        ended = answer.candidates[0].finish_reason if answer.candidates else None
+        if ended != types.FinishReason.STOP or not answer.text:
+            raise BrainError(f"Gemini stopped early ({ended.value if ended else 'blocked'})")
         try:
-            return shape.model_validate_json(answer.output_text)
+            return shape.model_validate_json(answer.text)
         except ValidationError as error:
             raise BrainError("The answer didn't fit the form") from error
 
@@ -145,15 +150,15 @@ def simple_schema(shape: type[BaseModel]) -> dict:
     return tidy(whole)
 
 
-def as_content(name: str, body: bytes) -> tuple[dict, str | None]:
-    """Turn a file into a Gemini content block, plus its text when it has any."""
+def as_content(name: str, body: bytes) -> tuple[types.Part, str | None]:
+    """Turn a file into a Gemini part, plus its text when it has any."""
     kind = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if not body:
         raise Unreadable("The file is empty.")
     if kind in IMAGES:
-        return _file("image", IMAGES[kind], body), None
+        return types.Part.from_bytes(data=body, mime_type=IMAGES[kind]), None
     if kind == "pdf":
-        return _file("document", "application/pdf", body), None
+        return types.Part.from_bytes(data=body, mime_type="application/pdf"), None
     if kind in TEXTS:
         text = body.decode("utf-8", errors="replace")
         return _text(f"<receipt>\n{text}\n</receipt>"), text
@@ -162,9 +167,5 @@ def as_content(name: str, body: bytes) -> tuple[dict, str | None]:
     raise Unreadable("The elf reads photos (JPEG, PNG, WebP), PDFs and text files.")
 
 
-def _text(text: str) -> dict:
-    return {"type": "text", "text": text}
-
-
-def _file(block: str, mime_type: str, body: bytes) -> dict:
-    return {"type": block, "mime_type": mime_type, "data": base64.b64encode(body).decode()}
+def _text(text: str) -> types.Part:
+    return types.Part.from_text(text=text)

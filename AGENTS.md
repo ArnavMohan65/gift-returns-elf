@@ -15,7 +15,7 @@ Update this section whenever it changes.
 - Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
 - Sprite: `returns-elf`, $3 monthly spend limit, deployed, both URLs private. Setting its own alarm is tested there.
-- Connectors: Box and Google Gemini chosen, **not connected yet**, so no real connector call has been tested
+- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All seven samples were read with the right dates.
 - Repo: local only, not pushed
 - Submitted: no
 
@@ -119,7 +119,6 @@ Rules that must keep holding:
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** `paid_key` in `scripts/install-on-sprite` stays `no` until the user confirms billing is on. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
-- **Requests are sent with `store=False`**, because the Gemini API keeps them by default.
 - **Public receipt reading is capped** per visitor and per day, and uploads are never saved on the Sprite. The page must say what Google may do with them.
 
 ## Platform notes
@@ -129,6 +128,8 @@ Checked against the Fly docs on December 27, 2026.
 - Use Sprites 2 through `fly sprites` (flyctl 0.5.34 or later). The old `sprite` CLI doesn't work with it.
 - `fly sprites services register <name> --port <port> -- <command>` runs the web app. The service named `http` answers at the Sprite's URL, which is private until made public.
 - `fly sprites automations` runs a command on a cron schedule and wakes a sleeping Sprite. `--after sleep_if_woken` puts it back to sleep.
+- The Gemini connector allows `v1beta/models/...:generateContent` and refuses the newer Interactions API.
+- Box uploads through the connector go to `/upload/files/content`, everything else to `/2.0/...`.
 - A new Sprite already has an empty service called `http`. Write the full definition; restarting alone does nothing.
 - `fly sprites file push` leaves files owned by root.
 - Files persist when a Sprite sleeps. Memory and processes may not, so save state to disk.
@@ -154,5 +155,5 @@ Update it in the same commit as the change that made it out of date: a decision,
 ## Decisions
 
 - 2026-12-27: Building the Gift Returns Elf. No other public entry was found doing gift returns.
-- 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key. Its errors for this call come from private SDK classes, so `brain.py` catches at the call and the SDK version is pinned.
+- 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.
