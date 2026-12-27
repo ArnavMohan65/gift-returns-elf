@@ -21,6 +21,8 @@ from .store import DECISIONS, Gift, Store
 
 log = logging.getLogger("elf")
 STATIC = Path(__file__).parent / "static"
+_stamp = Path(__file__).parent.parent / "VERSION"  # written by scripts/install-on-sprite
+VERSION = _stamp.read_text().strip() if _stamp.exists() else "local"
 PAGES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -195,7 +197,7 @@ def make_handler(desk: Desk) -> type[BaseHTTPRequestHandler]:
             elif path == "/api/pile":
                 self._json(HTTPStatus.OK, desk.pile())
             elif path == "/healthz":
-                self._json(HTTPStatus.OK, {"ok": True})
+                self._json(HTTPStatus.OK, {"ok": True, "version": VERSION})
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "Nothing knitted here."})
 

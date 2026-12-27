@@ -51,6 +51,10 @@ class Web(unittest.TestCase):
             self.assertEqual(answer.headers["Cache-Control"], "no-cache")
             self.assertIn("default-src 'none'", answer.headers["Content-Security-Policy"])
 
+    def test_health_names_the_version(self):
+        self.start("demo")
+        self.assertEqual(self.call("/healthz"), (200, {"ok": True, "version": "local"}))
+
     def test_pile_shows_the_gift_but_not_its_box_id(self):
         self.start("demo")
         status, pile = self.call("/api/pile")

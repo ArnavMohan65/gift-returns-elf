@@ -8,6 +8,8 @@ tar -xzf /tmp/elf.tar.gz -C "$new" # unpack first, so a bad bundle can't remove 
 mkdir -p "$app" /home/sprite/elf-data
 find "$app" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
 cp -R "$new"/. "$app"/
+version=$(sha256sum /tmp/elf.tar.gz | cut -c1-12)
+echo "$version" >"$app/VERSION"
 cd "$app"
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/python -m pip install -q --disable-pip-version-check "anthropic==2.25.0" "tzdata==2026.6"
@@ -32,11 +34,13 @@ morning() { # mode minute
 morning demo 0
 morning desk 15
 
+# Wait for the new code itself, not for the old process on its way out.
 for port in 8080 8090; do
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1 && break
-    sleep 1
+  tries=0
+  until curl -fsS -m 2 "http://127.0.0.1:$port/healthz" 2>/dev/null | grep -q "$version"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 40 ] || { echo "port $port isn't running the new version" >&2; exit 1; }
+    sleep 0.5
   done
-  curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null || { echo "port $port isn't answering" >&2; exit 1; }
 done
-echo "Both services answer."
+echo "Both services run version $version."
