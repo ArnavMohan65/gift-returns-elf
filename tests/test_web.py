@@ -1,0 +1,115 @@
+import json
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+from elf.brain import BrainError
+from elf.gateway import NotConnected
+from elf.rounds import make_rounds
+from elf.web import Desk, make_handler
+from tests.helpers import FakeBox, FakeBrain, a_file, config, new_store
+
+
+class Web(unittest.TestCase):
+    def start(self, mode, brain=None, **limits):
+        cfg = config(mode, **limits)
+        store = new_store(cfg)
+        make_rounds(cfg, store, FakeBox([a_file("secret-box-id")]), FakeBrain(), lambda *_: True)
+        self.rounds_done = threading.Event()
+
+        def make_brain():
+            if isinstance(brain, Exception):
+                raise brain
+            return brain or FakeBrain()
+
+        desk = Desk(cfg, store, make_brain, lambda *_: self.rounds_done.set())
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(desk))
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.base = f"http://127.0.0.1:{server.server_port}"
+        return store
+
+    def call(self, path, body=None, **headers):
+        if body is not None:
+            headers = {"X-Elf": "1", "Content-Type": "application/json"} | {
+                k.replace("_", "-"): v for k, v in headers.items()
+            }
+        request = urllib.request.Request(self.base + path, data=body, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                return answer.status, json.loads(answer.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    def test_pile_shows_the_gift_but_not_its_box_id(self):
+        self.start("demo")
+        status, pile = self.call("/api/pile")
+        self.assertEqual((status, pile["gifts"][0]["days_left"]), (200, 3))
+        self.assertNotIn("secret-box-id", json.dumps(pile))
+
+    def test_demo_visitors_cannot_change_anything(self):
+        store = self.start("demo")
+        gift = self.call("/api/pile")[1]["gifts"][0]["id"]
+        body = json.dumps({"id": gift, "decision": "keep"}).encode()
+        self.assertEqual(self.call("/api/decide", body)[0], 403)
+        self.assertEqual(self.call("/api/rounds", b"{}")[0], 403)
+        self.assertEqual(store.gifts()[0].decision, "undecided")
+
+    def test_owner_can_decide_and_start_rounds(self):
+        store = self.start("desk")
+        gift = self.call("/api/pile")[1]["gifts"][0]["id"]
+        body = json.dumps({"id": gift, "decision": "return"}).encode()
+        self.assertEqual(self.call("/api/decide", body)[0], 200)
+        self.assertEqual(store.gifts()[0].decision, "return")
+        self.assertEqual(self.call("/api/rounds", b"{}")[0], 200)
+        self.assertTrue(self.rounds_done.wait(3))
+
+    def test_bad_input(self):
+        self.start("desk")
+        for body, expected in (
+            (b"not json", 400),
+            (b"[]", 400),
+            (b'{"id":"x","decision":"burn"}', 400),
+            (b'{"id":"x","decision":"keep"}', 404),
+        ):
+            self.assertEqual(self.call("/api/decide", body)[0], expected)
+        self.assertEqual(self.call("/api/nope", b"{}")[0], 404)
+        self.assertEqual(self.call("/../elf/config.py")[0], 404)
+
+    def test_other_sites_cannot_post(self):
+        self.start("desk")
+        self.assertEqual(self.call("/api/rounds", b"{}", X_Elf="no")[0], 403)
+
+    def test_try_reads_without_storing(self):
+        store = self.start("demo")
+        status, found = self.call("/api/try", b"FISH", Content_Type="text/plain; charset=utf-8")
+        self.assertEqual((status, found["return_by"]), (200, "2026-12-31"))
+        self.assertEqual(len(store.gifts()), 1)
+
+    def test_try_limits_per_visitor_and_per_day(self):
+        self.start("demo", try_it_daily_limit=3, try_it_visitor_limit=2)
+
+        def go(who):
+            return self.call("/api/try", b"FISH", Content_Type="text/plain", Fly_Client_IP=who)[0]
+
+        self.assertEqual([go("a"), go("a"), go("a")], [200, 200, 429])
+        self.assertEqual([go("b"), go("c")], [200, 429])
+
+    def test_try_refuses_odd_empty_and_huge_files(self):
+        self.start("demo")
+        self.assertEqual(self.call("/api/try", b"x", Content_Type="text/html")[0], 415)
+        self.assertEqual(self.call("/api/try", b" ", Content_Type="text/plain")[0], 400)
+        huge = self.call("/api/try", b"", Content_Type="text/plain", Content_Length="99999999")
+        self.assertEqual(huge[0], 413)
+
+    def test_try_when_claude_is_missing_or_failing(self):
+        self.start("demo", brain=NotConnected("no"))
+        self.assertEqual(self.call("/api/try", b"x", Content_Type="text/plain")[0], 503)
+        self.start("demo", brain=FakeBrain(BrainError("boom detail")))
+        status, answer = self.call("/api/try", b"x", Content_Type="text/plain")
+        self.assertEqual(status, 502)
+        self.assertNotIn("boom", answer["error"])

@@ -1,0 +1,102 @@
+"""The few Box calls the elf needs, all through the Sprites connector."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import date
+
+MAX_FILE_BYTES = 8 * 1024 * 1024
+
+
+class BoxError(Exception):
+    def __init__(self, status: int, action: str):
+        super().__init__(f"Box answered {status} when asked to {action}")
+        self.status = status
+
+
+@dataclass(frozen=True)
+class BoxFile:
+    id: str
+    name: str
+    sha1: str
+    size: int
+
+
+class Box:
+    def __init__(self, base_url: str):
+        self.base = base_url.rstrip("/")
+
+    def folder_id(self, name: str) -> str | None:
+        for item in self._items("0"):
+            if item["type"] == "folder" and item["name"] == name:
+                return item["id"]
+        return None
+
+    def make_folder(self, name: str) -> str:
+        made = self._json(
+            "POST", "/2.0/folders", "make a folder", {"name": name, "parent": {"id": "0"}}
+        )
+        return made["id"]
+
+    def files(self, folder_id: str) -> list[BoxFile]:
+        return [
+            BoxFile(i["id"], i["name"], i.get("sha1", ""), i.get("size", 0))
+            for i in self._items(folder_id)
+            if i["type"] == "file"
+        ]
+
+    def download(self, file: BoxFile) -> bytes:
+        if file.size > MAX_FILE_BYTES:
+            raise ValueError("bigger than 8 MB")
+        body = self._call("GET", f"/2.0/files/{file.id}/content", "read a file")
+        if len(body) > MAX_FILE_BYTES:
+            raise ValueError("bigger than 8 MB")
+        return body
+
+    def pin_task(self, file_id: str, message: str, due: date) -> None:
+        """Put a dated task on the receipt, where its owner will see it in Box."""
+        self._json(
+            "POST",
+            "/2.0/tasks",
+            "pin a task",
+            {
+                "item": {"type": "file", "id": file_id},
+                "action": "complete",
+                "message": message,
+                "due_at": f"{due.isoformat()}T23:59:00Z",
+            },
+        )
+
+    def _items(self, folder_id: str) -> list[dict]:
+        found: list[dict] = []
+        while True:
+            query = urllib.parse.urlencode(
+                {"fields": "id,type,name,sha1,size", "limit": 200, "offset": len(found)}
+            )
+            page = self._json("GET", f"/2.0/folders/{folder_id}/items?{query}", "list a folder")
+            found += page["entries"]
+            if not page["entries"] or len(found) >= page["total_count"]:
+                return found
+
+    def _json(self, method: str, path: str, action: str, body: dict | None = None) -> dict:
+        return json.loads(self._call(method, path, action, body))
+
+    def _call(self, method: str, path: str, action: str, body: dict | None = None) -> bytes:
+        request = urllib.request.Request(
+            self.base + path,
+            method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json"} if body is not None else {},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read(MAX_FILE_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise BoxError(error.code, action) from None
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise BoxError(0, action) from error

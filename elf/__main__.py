@@ -1,0 +1,30 @@
+"""python -m elf serve|rounds demo|desk [--port N]"""
+
+import argparse
+import logging
+
+from . import config
+from .rounds import make_rounds
+from .store import Store
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="elf")
+    parser.add_argument("task", choices=["serve", "rounds"])
+    parser.add_argument("mode", choices=[config.DEMO, config.DESK])
+    parser.add_argument("--port", type=int, default=8080)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    settings = config.load(args.mode)
+    store = Store(settings.db_path)
+    if args.task == "rounds":
+        return 0 if make_rounds(settings, store) else 1
+
+    from .web import serve
+
+    serve(settings, store, args.port)
+    return 0
+
+
+raise SystemExit(main())

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Lint, formatting and every test, side by side. Run this before each commit.
+set -eu
+cd "$(dirname "$0")/.."
+python=.venv/bin/python
+[ -x "$python" ] || { echo "Set up .venv first: see README.md" >&2; exit 1; }
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+lint() { "$python" -m ruff format --check . && "$python" -m ruff check .; }
+scripts_parse() {
+  command -v node >/dev/null || { echo "node is missing, so JavaScript wasn't checked"; return 0; }
+  for file in elf/static/*.js; do
+    [ ! -e "$file" ] || node --check --input-type=module <"$file" || return 1
+  done
+}
+
+pids=""
+start() { name=$1; shift; "$@" >"$logs/$name" 2>&1 & pids="$pids $name:$!"; }
+start lint lint
+start javascript scripts_parse
+for file in tests/test_*.py; do
+  module=$(basename "$file" .py)
+  start "$module" "$python" -m unittest "tests.$module"
+done
+
+failed=0
+for entry in $pids; do
+  name=${entry%%:*}
+  if wait "${entry##*:}"; then
+    echo "ok    $name  $(grep -E '^Ran ' "$logs/$name" || true)"
+  else
+    failed=1
+    echo "FAIL  $name"
+    cat "$logs/$name"
+  fi
+done
+exit $failed

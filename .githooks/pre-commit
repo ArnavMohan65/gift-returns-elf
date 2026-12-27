@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stops a commit when checks fail or a secret looks staged.
+set -eu
+if git diff --cached -U0 | grep -E '^\+' |
+  grep -qE 'sk-ant-[A-Za-z0-9]|fm2_[A-Za-z0-9]{10}|FlyV1 [A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY'
+then
+  echo "This commit looks like it contains a secret. Take it out first." >&2
+  exit 1
+fi
+exec scripts/check
