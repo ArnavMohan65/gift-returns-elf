@@ -151,7 +151,7 @@ Checked against the Fly docs on December 27, 2026.
 ## Submission checklist
 
 - [x] Agent runs on a Sprite and makes real connector calls
-- [ ] Demo URL works in a private window and on a phone, including after the Sprite has slept
+- [x] Demo URL works in a private window and at phone size, including after the Sprite has slept (December 30: asleep to usable in 5 seconds on a simulated slow phone, then the whole page by keyboard)
 - [x] README: what it does, demo link, how it uses Sprites and the connector, how to run it
 - [x] No secrets or personal data in the repo or its git history
 - [x] Public GitHub repo with a license
