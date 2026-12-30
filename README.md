@@ -14,8 +14,8 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 
 1. **Press “Do nothing for a month”.** Watch his face. The days fly past, his alarms go off, the money goes and the parcels come out. Press “Let me scream” first if you have the sound on. This part is pretend and says so; it uses the same reminder days as the real elf.
 2. **Press “Use a sample”**, or show him a receipt of your own. Gemini reads it for real, and code works out the date.
-3. **Look at any gift's Plan B.** It says who could have it instead, and who must never find out.
-4. **Open “Message to the shop”.** He wrote it from the receipt.
+3. **Try to make him slip up.** Say who gave you the present, then try to hand it to them or their friends. The answers come from the same rule the real elf uses.
+4. **Open “Message to the shop”** on any gift. He wrote it from the receipt.
 5. **Scroll to his diary.** That's the real log from the Sprite: what he read from Box, the alarms he set, and what woke him.
 
 ## What he does
@@ -24,7 +24,6 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 2. He reads it with Gemini, copies out the return policy, and works out the last day you can return the gift.
 3. He writes the message to the shop, ready for you to copy, and asks you when a receipt leaves the date unclear.
 4. He sets his own alarm for the next deadline and goes to sleep. When it goes off, he wakes up and leaves a note in a `Reminders` folder in Box, with the deadline in its name and the message to the shop inside.
-
 5. Once you've sent something back, he waits 10 days. If you haven't told him the money arrived, he writes to the shop again.
 6. If a window shuts, he finds the present a new home and leaves you the birthday card a week before the day.
 
@@ -153,7 +152,7 @@ To protect your credit, the public box reads at most 5 receipts a day per visito
 - `elf/brain.py`: the two questions he asks Gemini
 - `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
 - `elf/regift.py`: who may never be given a present
-- `elf/web.py`, `elf/static/`: the page, the sweater (`knit.js`) and its sums (`sums.js`)
+- `elf/web.py`, `elf/static/`: the page, the sweater (`knit.js`), its sums (`sums.js`) and the game (`slip.js`)
 
 ## License
 

@@ -16,6 +16,7 @@ from .config import Config
 from .dates import NAG_DAYS, REFUND_DAYS, REGIFT_DAYS, days_left
 from .facts import ReceiptFacts
 from .gateway import NotConnected, find
+from .regift import next_birthday, off_limits, parse_people
 from .rounds import judge, make_rounds, note_name, regift_on
 from .store import DECISIONS, Gift, Store
 
@@ -29,6 +30,7 @@ PAGES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/knit.js": ("knit.js", "text/javascript; charset=utf-8"),
     "/scream.js": ("scream.js", "text/javascript; charset=utf-8"),
+    "/slip.js": ("slip.js", "text/javascript; charset=utf-8"),
     "/sums.js": ("sums.js", "text/javascript; charset=utf-8"),
 }
 MAX_UPLOAD = 4 * 1024 * 1024
@@ -84,7 +86,27 @@ class Desk:
             "busy": self.busy.locked(),
             "gifts": [self._show(g, today) for g in self.store.gifts()],
             "diary": self.store.diary(),
-        }
+        } | ({"people": self._made_up_people(today)} if self.config.is_demo else {})
+
+    def _made_up_people(self, today) -> list[dict]:
+        """The demo's invented list, with who may never get a gift from each of them.
+
+        Never for the desk: those are real people, and the page has no use for them.
+        """
+        people, _ = parse_people((self.store.meta("people") or {}).get("text", ""))
+        shown = []
+        for person in people:
+            on = next_birthday(person.birthday, today)
+            shown.append(
+                {
+                    "name": person.name,
+                    "likes": person.likes,
+                    "on": on.isoformat() if on else None,
+                    "days": days_left(on, today),
+                    "never": off_limits([person], people),
+                }
+            )
+        return shown
 
     def _show(self, gift: Gift, today) -> dict:
         shown = {

@@ -1,4 +1,5 @@
 import { scream } from "/scream.js";
+import { answer, tally } from "/slip.js";
 import { cash, eventsOn, hemText, rehomed, settled, totals } from "/sums.js";
 import { knitTitle, patchAt, Sweater, wallpaper } from "/knit.js";
 
@@ -19,6 +20,9 @@ let skip = 0; // days ahead the visitor is pretending to be
 let playing = null;
 let loud = false;
 let lostBefore = null;
+let giver = null; // the game: who the visitor says gave the present
+let tried = new Set();
+let calming = null;
 
 function make(tag, text, className) {
   const node = document.createElement(tag);
@@ -244,6 +248,7 @@ function show() {
     return box;
   }));
   showTime();
+  game();
 
   const opened = new Set([...document.querySelectorAll(".gift details[open]")].map((d) => d.closest(".gift").id));
   $("gifts").replaceChildren(...all.map(tag));
@@ -279,6 +284,62 @@ function title(sums) {
   const all = sums.risk + sums.lost;
   const lines = window.innerWidth < 700 ? ["GIFT RETURNS", "ELF"] : ["GIFT RETURNS ELF"];
   knitTitle($("title"), lines, all ? sums.lost / all : 0);
+}
+
+const prize = () => (mine && !mine.problem && mine.item) || "light-up goose lamp";
+
+function choose(holder, name, pressed, act) {
+  const button = make("button", name, "choice");
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.addEventListener("click", act);
+  holder.append(button);
+}
+
+function game() {
+  const people = pile.people || [];
+  $("slip").hidden = people.length < 2;
+  if ($("slip").hidden) return;
+  $("slip-item").textContent = `Say somebody gave you ${mine && !mine.problem ? "this" : "a"} ${prize()}. Who was it?`;
+  $("givers").replaceChildren();
+  for (const p of people) {
+    choose($("givers"), p.name, p.name === giver, () => {
+      giver = p.name;
+      tried = new Set();
+      $("verdict").textContent = "";
+      $("verdict").className = "";
+      if (mine?.decision === "regift") mine = { ...mine, decision: "undecided", regift: null };
+      show();
+      [...$("givers").children].find((b) => b.textContent === giver)?.focus();
+    });
+  }
+  $("slip-to").hidden = !giver;
+  $("tally").textContent = giver ? tally(people, giver, tried) : "";
+  $("takers").replaceChildren();
+  if (giver) for (const p of people) choose($("takers"), p.name, false, () => offer(p));
+}
+
+function offer(person) {
+  const from = pile.people.find((p) => p.name === giver);
+  const said = answer(pile.people, giver, person.name, prize(), tried.size);
+  tried.add(person.name);
+  if (mine && !mine.problem) {
+    const regift = { to: person.name, on: person.on, days: person.days, why: "You picked them. I checked.", card: null, never: from.never };
+    mine = said.no ? { ...mine, decision: "undecided", regift: null } : { ...mine, decision: "regift", regift };
+  }
+  clearTimeout(calming);
+  show();
+  $("verdict").textContent = said.text;
+  $("verdict").className = "";
+  void $("verdict").offsetWidth; // so a second refusal shakes as well
+  $("verdict").className = said.no ? "no" : "yes";
+  if (said.no) {
+    sweater.shock();
+    if (loud) scream();
+    calming = setTimeout(() => sweater.calm(), 1800);
+  }
+  [...$("takers").children].find((b) => b.textContent === person.name)?.focus({ preventScroll: true });
+  $("verdict").scrollIntoView({ block: "nearest" }); // it's below the buttons on a phone
 }
 
 async function load() {
@@ -319,6 +380,8 @@ async function tryReceipt(file) {
     const body = await shrink(file);
     const found = await post("/api/try", body, body.type || "text/plain");
     mine = { ...found, id: "mine", decision: "undecided", draft: null };
+    giver = null; // a new present, so a new game
+    $("verdict").textContent = "";
     show();
     const card = tag(mine);
     card.removeAttribute("id");

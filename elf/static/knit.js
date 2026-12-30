@@ -173,20 +173,33 @@ export class Sweater {
   constructor(canvas) {
     this.canvas = canvas;
     this.still = document.createElement("canvas");
-    this.calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    this.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.gifts = [];
     this.seen = true;
     this.last = 0;
     new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; }).observe(canvas);
     const loop = (now) => {
       // Ten frames a second is plenty for lights, eyes and one moth.
-      if (this.seen && !this.calm.matches && now - this.last > 100) { this.last = now; this.frame(now); }
+      if (this.seen && !this.reduced.matches && now - this.last > 100) { this.last = now; this.frame(now); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   }
 
+  shock() {
+    // Something appalling was suggested. calm() or the next draw() ends it.
+    this.mood = 3;
+    this.knit(this.hem);
+    this.frame(performance.now());
+  }
+
+  calm() {
+    this.draw(this.all, this.hem);
+  }
+
   draw(gifts, hem = "") {
+    this.all = gifts;
+    this.hem = hem;
     this.gifts = gifts.slice(0, MOST);
     this.spots = layout(gifts.length);
     this.rows = heightFor(gifts.length);
@@ -284,7 +297,7 @@ export class Sweater {
     const ctx = this.canvas.getContext("2d");
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.still, 0, 0);
-    const beat = this.calm.matches ? 0 : now / 1000;
+    const beat = this.reduced.matches ? 0 : now / 1000;
     this.lights(ctx, beat);
     this.face(ctx, beat);
     this.dangle(ctx, beat);

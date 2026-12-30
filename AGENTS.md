@@ -119,7 +119,8 @@ Rules that must keep holding:
 - **Gemini proposes, code decides.** `_carry_out` checks every action. The elf has no way to send, pay or delete.
 - **A receipt's Box folder is a decision.** `Keep`, `Return`, `Sent back`, `Refunded` and `Regift` sit inside the elf's folder. Only a change of folder counts, so a later choice on the desk page stands.
 - **A gift never goes back to its giver, or to anyone who knows them.** `elf/regift.py` decides, and Gemini is only given the names that are allowed. An unknown giver means no regift. Don't move this rule into a prompt.
-- **`People.txt` in Box is private to the desk's owner.** The demo has its own made-up list.
+- **`People.txt` in Box is private to the desk's owner.** The demo has its own made-up list, and only the demo sends its list to the page.
+- **“Try to make me slip up” runs the real rule.** The server works out every answer with `elf/regift.py`; `slip.js` only has the jokes. It makes no Gemini calls.
 - **A refund is chased once,** `REFUND_DAYS` after the elf first sees the gift as sent back.
 - **A failed round is tried again** after 10, 30 and 120 minutes (`TRY_AGAIN`), then at the daily look. `elf/box.py` also repeats reads that fail, but repeats a save only when Box says it wasn't done.
 - **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder, refund and birthday days from the server, so it can't drift from what the elf really does.
@@ -163,6 +164,7 @@ Update it in the same commit as the change that made it out of date: a decision,
 
 ## Decisions
 
+- 2026-12-30: Added “Try to make me slip up”, so judges can test the regifting rule themselves instead of reading about it.
 - 2026-12-30: Searched the READMEs of 636 public entries. Regifting is no longer ours alone: `merry-returnmas` (public December 29, no live demo) also refuses to regift to the giver. Don't claim to be the only one. What we have and it doesn't: a live demo, reading receipts from Box, and waking itself.
 - 2026-12-30: The Hack-mas page still names no daily challenge. Its partners are Box, Pinecone, WorkOS and Deepgram.
 - 2026-12-27: Building the Gift Returns Elf. At least one other public entry also uses an unravelling sweater for gift returns, so what sets ours apart (Box as the inbox, waking itself, a live demo) has to show in the first few seconds.

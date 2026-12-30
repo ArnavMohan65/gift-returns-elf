@@ -53,6 +53,24 @@
     <div id="try-result"></div>
   </section>
 
+  <section class="slip" id="slip" aria-labelledby="slip-title" hidden>
+    <h2 id="slip-title">Try to make me slip up</h2>
+    <p>I have one rule: a present never goes back to whoever gave it, or to anyone who knows them. Go on. Trick me.</p>
+    <div class="slip-steps">
+      <fieldset>
+        <legend id="slip-item"></legend>
+        <div id="givers" class="row"></div>
+      </fieldset>
+      <fieldset id="slip-to" hidden>
+        <legend>Now who should I give it to?</legend>
+        <div id="takers" class="row"></div>
+      </fieldset>
+    </div>
+    <p id="verdict" role="status"></p>
+    <p id="tally"></p>
+    <p class="small">These people are made up. The rule isn't: it's <a href="https://github.com/ArnavMohan65/gift-returns-elf/blob/main/elf/regift.py">plain code</a>, and the real me runs the same lines. Gemini only sees the names that are allowed.</p>
+  </section>
+
   <section class="pile" aria-labelledby="pile-title">
     <div class="row between">
       <h2 id="pile-title">The pile</h2>

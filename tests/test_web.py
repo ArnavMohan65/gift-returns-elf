@@ -63,7 +63,15 @@ class Web(unittest.TestCase):
 
     def test_every_script_the_page_needs_is_served(self):
         self.start("demo")
-        for path in ("/", "/style.css", "/app.js", "/knit.js", "/scream.js", "/sums.js"):
+        for path in (
+            "/",
+            "/style.css",
+            "/app.js",
+            "/knit.js",
+            "/scream.js",
+            "/slip.js",
+            "/sums.js",
+        ):
             with urllib.request.urlopen(self.base + path, timeout=5) as answer:
                 self.assertEqual(answer.status, 200, path)
 
@@ -72,6 +80,21 @@ class Web(unittest.TestCase):
         pile = self.call("/api/pile")[1]
         self.assertEqual(pile["nag_days"], [7, 3, 1, 0])
         self.assertEqual(pile["gifts"][0]["note"], "Return by 2026-12-31 - fish.txt")
+
+    def test_game_uses_the_real_rule_and_only_on_the_demo(self):
+        text = "Aunt Carol | May 2 | bingo | Susan\nSusan | | |\nRaj | | |"
+        self.start("demo").set_meta("people", {"sha1": "x", "text": text})
+        carol, susan, raj = self.call("/api/pile")[1]["people"]
+        self.assertEqual(
+            carol["never"], {"Aunt Carol": "gave it to you", "Susan": "knows Aunt Carol"}
+        )
+        self.assertEqual(set(susan["never"]), {"Susan", "Aunt Carol"})
+        self.assertEqual((list(raj["never"]), raj["on"], raj["days"]), (["Raj"], None, None))
+        self.start("desk").set_meta("people", {"sha1": "x", "text": text})
+        self.assertNotIn("people", self.call("/api/pile")[1])
+        self.assertNotIn("Susan", json.dumps(self.call("/api/pile")[1]))
+        self.start("demo")
+        self.assertEqual(self.call("/api/pile")[1]["people"], [], "no list yet")
 
     def test_health_names_the_version(self):
         self.start("demo")
