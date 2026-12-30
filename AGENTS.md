@@ -15,7 +15,7 @@ Update this section whenever it changes.
 - Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes, chases the refund, and regifts what's left without it ever reaching the giver. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
 - Sprite: `returns-elf`, $3 monthly spend limit, deployed. The [demo](https://http--returns-elf--default--arnav-mohan.sprites.app) is public and the desk is private, both checked from outside. A real alarm it set itself fired on December 28 at 09:00:02 UTC. Box then answered 500 and the reminder was 8 hours late, so failed rounds are now retried. The next one is due January 1, 09:00 UTC.
-- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All samples were read with the right dates. Reminders, refund messages and regift cards were rehearsed there with real Box and Gemini and a pretend date.
+- Connectors: Box and Google Gemini **connected and tested** from the Sprite. All samples were read with the right dates. Reminders, refund messages and regift cards were rehearsed there with real Box and Gemini and a pretend date. On December 30 the owner moved a real receipt to `Return` in Box, and the elf noticed and left the message to the shop.
 - Repo: public at https://github.com/ArnavMohan65/gift-returns-elf, MIT license
 - Submitted: no
 
