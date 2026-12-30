@@ -127,6 +127,7 @@ Rules that must keep holding:
 - **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`. “Times I really woke up” is built from them, failures included. Don't add, edit or hide any. If the daily look's time changes, change `DAILY_LOOK` in `elf/dates.py` and `scripts/install-on-sprite` together; a test compares them.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
+- **“Use a sample” must never fail.** If Gemini can't be asked, the page shows `elf/sample.json`, a real reading from December 30, and says it's saved. If you change the sample text, have Gemini read it again.
 - **Public receipt reading is capped** per visitor, per day and by length (a free token count before the paid reading, because a tiny PDF can hold hundreds of pages), and uploads are never saved on the Sprite. The page must say what Google may do with them.
 
 ## Platform notes

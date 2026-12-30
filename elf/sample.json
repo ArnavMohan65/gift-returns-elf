@@ -1,0 +1,22 @@
+{
+  "read_on": "2026-12-30",
+  "facts": {
+    "is_receipt": true,
+    "item": "Light-up goose lamp",
+    "merchant": "THE GLOWING GOOSE",
+    "order_number": "GG-20418",
+    "price": "$39.00",
+    "purchased_on": "2026-12-14",
+    "delivered_on": null,
+    "return_by": null,
+    "return_window_days": 45,
+    "window_starts": "purchase",
+    "holiday_return_by": null,
+    "holiday_from": null,
+    "holiday_to": null,
+    "warranty_months": null,
+    "policy_quote": "Returns accepted within 45 days of purchase with this receipt.",
+    "given_by": null,
+    "motif": "gadget"
+  }
+}

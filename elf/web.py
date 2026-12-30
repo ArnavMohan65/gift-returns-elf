@@ -23,6 +23,7 @@ from .store import DECISIONS, Gift, Store
 
 log = logging.getLogger("elf")
 STATIC = Path(__file__).parent / "static"
+SAMPLE = Path(__file__).parent / "sample.json"  # what Gemini really made of the page's sample
 _stamp = Path(__file__).parent.parent / "VERSION"  # written by scripts/install-on-sprite
 VERSION = _stamp.read_text().strip() if _stamp.exists() else "local"
 PAGES = {
@@ -91,7 +92,10 @@ class Desk:
             "gifts": [self._show(g, today) for g in self.store.gifts()],
             "diary": self.store.diary(),
             "wakes": self._wakes(),
-        } | ({"people": self._made_up_people(today)} if self.config.is_demo else {})
+        } | (self._for_visitors(today) if self.config.is_demo else {})
+
+    def _for_visitors(self, today) -> dict:
+        return {"people": self._made_up_people(today), "saved_sample": saved_sample(today)}
 
     def _wakes(self) -> dict:
         """The times an automation really got him up, straight from the diary."""
@@ -241,6 +245,13 @@ class Desk:
     def _owner_only(self) -> None:
         if self.config.is_demo:
             raise Refused(HTTPStatus.FORBIDDEN, "The demo pile is look, don't touch.")
+
+
+def saved_sample(today) -> dict:
+    """An earlier reading, for when Gemini can't be asked. The date is still worked out now."""
+    saved = json.loads(SAMPLE.read_text())
+    facts = ReceiptFacts.model_validate(saved["facts"])
+    return describe(facts, judge(facts, True), today) | {"read_on": saved["read_on"]}
 
 
 def describe(facts: ReceiptFacts, found: tuple, today) -> dict:

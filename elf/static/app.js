@@ -125,12 +125,12 @@ async function ask(path, options = {}) {
     throw new Error("I can't reach the workshop. Check your connection and try again.");
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Something came loose. Try again.");
+  if (!response.ok) throw Object.assign(new Error(body.error || "Something came loose. Try again."), { status: response.status });
   return body;
 }
 
-const post = (path, body, type = "application/json") =>
-  ask(path, { method: "POST", headers: { "X-Elf": "1", "Content-Type": type }, body });
+const post = (path, body, type = "application/json", more = {}) =>
+  ask(path, { ...more, method: "POST", headers: { "X-Elf": "1", "Content-Type": type }, body });
 
 function tag(gift) {
   const card = make("li", "", "gift");
@@ -150,6 +150,7 @@ function tag(gift) {
   const when = gift.return_by ? `${verb} ${day(gift.return_by)}. ` : "";
   card.append(make("p", when + gift.basis));
   if (gift.needs_check && gift.return_by) card.append(make("p", "Check this date yourself before relying on it.", "warn"));
+  if (gift.read_on) card.append(make("p", `Saved reading from ${shortDay(gift.read_on)}, not a live one. The date is worked out fresh.`, "warn"));
   if (gift.quote) card.append(make("blockquote", gift.quote));
   if (gift.question) card.append(make("p", `The elf asks: ${gift.question}`, "warn"));
 
@@ -374,14 +375,19 @@ function tick() {
   ticking = left ? setTimeout(tick, 1000) : setTimeout(load, 30000);
 }
 
+let misses = 0;
 async function load() {
   try {
     pile = await ask("/api/pile");
+    misses = 0;
     show();
     wakeUps();
     if (pile.busy) setTimeout(load, 3000);
   } catch (error) {
-    $("next").textContent = error.message;
+    // The Sprite may still be waking, or the visitor's connection may have dropped.
+    misses += 1;
+    $("next").textContent = misses < 6 ? "Still getting up. One moment…" : error.message;
+    if (misses < 6) setTimeout(load, 1500 * misses);
   }
 }
 
@@ -405,13 +411,24 @@ async function shrink(file) {
   return new Promise((done) => { page.toBlob(done, "image/jpeg", 0.88); });
 }
 
-async function tryReceipt(file) {
+async function readSample(blob) {
+  try {
+    return await post("/api/try", blob, blob.type, { signal: AbortSignal.timeout(15000) });
+  } catch (error) {
+    if (!pile.saved_sample) throw error;
+    const why = error.status === 429 ? error.message : "Gemini isn't answering just now.";
+    return { ...pile.saved_sample, why };
+  }
+}
+
+async function tryReceipt(file, sample = false) {
   const controls = [$("file"), $("sample")];
   for (const c of controls) c.disabled = true;
   $("try-status").textContent = "Reading the small print…";
+  const slow = setTimeout(() => { $("try-status").textContent = "Still reading. The print is very small…"; }, 7000);
   try {
     const body = await shrink(file);
-    const found = await post("/api/try", body, body.type || "text/plain");
+    const { why, ...found } = sample ? await readSample(body) : await post("/api/try", body, body.type || "text/plain");
     mine = { ...found, id: "mine", decision: "undecided", draft: null };
     giver = null; // a new present, so a new game
     $("verdict").textContent = "";
@@ -422,10 +439,12 @@ async function tryReceipt(file) {
     const holder = make("ul", "", "plain-list");
     holder.append(card);
     $("try-result").replaceChildren(holder);
-    $("try-status").textContent = "Done. It's the first patch on the sweater.";
+    $("try-status").textContent = `${why ? `${why} Here's one I read earlier.` : "Done."} It's the first patch on the sweater.`;
   } catch (error) {
-    $("try-status").textContent = error.message;
+    const instead = pile.saved_sample && !sample ? " “Use a sample” always works, and so does trying to make me slip up." : "";
+    $("try-status").textContent = error.message + instead;
   } finally {
+    clearTimeout(slow);
     for (const c of controls) c.disabled = false;
     $("file").value = "";
   }
@@ -435,7 +454,7 @@ $("file").addEventListener("change", (event) => {
   const [file] = event.target.files;
   if (file) tryReceipt(file);
 });
-$("sample").addEventListener("click", () => tryReceipt(new Blob([SAMPLE], { type: "text/plain" })));
+$("sample").addEventListener("click", () => tryReceipt(new Blob([SAMPLE], { type: "text/plain" }), true));
 $("rounds").addEventListener("click", async () => {
   try {
     await post("/api/rounds", "{}");

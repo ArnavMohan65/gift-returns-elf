@@ -27,4 +27,4 @@ build-backend = "setuptools.build_meta"
 packages = ["elf"]
 
 [tool.setuptools.package-data]
-elf = ["static/*"]
+elf = ["static/*", "sample.json"]

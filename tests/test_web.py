@@ -5,7 +5,9 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
+from elf import web
 from elf.brain import BrainError, TooLong
 from elf.gateway import NotConnected
 from elf.rounds import WOKEN, make_rounds
@@ -115,6 +117,19 @@ class Web(unittest.TestCase):
         self.assertNotIn("Susan", json.dumps(self.call("/api/pile")[1]))
         self.start("demo")
         self.assertEqual(self.call("/api/pile")[1]["people"], [], "no list yet")
+
+    def test_saved_sample_matches_the_page_and_is_dated_afresh(self):
+        self.start("demo", brain=NotConnected("no"))
+        saved = self.call("/api/pile")[1]["saved_sample"]
+        page = (Path(web.__file__).parent / "static/app.js").read_text()
+        sample = re.search(r"const SAMPLE = `(.*?)`;", page, re.S).group(1)
+        for part in (saved["shop"], saved["price"], saved["item"], saved["quote"]):
+            self.assertIn(part, sample)
+        # Dec 14 and 45 days, counted by the same code as everything else. Today is Dec 28.
+        self.assertEqual((saved["return_by"], saved["days_left"]), ("2027-01-28", 31))
+        self.assertEqual(saved["read_on"], "2026-12-30")
+        self.start("desk")
+        self.assertNotIn("saved_sample", self.call("/api/pile")[1])
 
     def test_wake_ups_are_the_real_ones(self):
         store = self.start("demo")
