@@ -30,6 +30,7 @@ PAGES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/knit.js": ("knit.js", "text/javascript; charset=utf-8"),
     "/scream.js": ("scream.js", "text/javascript; charset=utf-8"),
+    "/card.jpg": ("card.jpg", "image/jpeg"),
     "/slip.js": ("slip.js", "text/javascript; charset=utf-8"),
     "/sums.js": ("sums.js", "text/javascript; charset=utf-8"),
 }

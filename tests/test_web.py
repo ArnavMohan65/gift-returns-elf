@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 import unittest
 import urllib.error
@@ -74,6 +75,24 @@ class Web(unittest.TestCase):
         ):
             with urllib.request.urlopen(self.base + path, timeout=5) as answer:
                 self.assertEqual(answer.status, 200, path)
+
+    def test_shared_links_have_a_picture(self):
+        self.start("demo")
+        with urllib.request.urlopen(self.base + "/", timeout=5) as answer:
+            page = answer.read().decode()
+        wide, tall = (
+            re.search(rf'og:image:{side}" content="(\d+)"', page).group(1).encode()
+            for side in ("width", "height")
+        )
+        path = re.search(r'og:image" content="https://[^/]+(/[^"]+)"', page).group(1)
+        with urllib.request.urlopen(self.base + path, timeout=5) as answer:
+            picture = answer.read()
+            self.assertEqual(answer.headers["Content-Type"], "image/jpeg")
+        # A JPEG's size sits just after its SOF0 marker: height, then width.
+        frame = picture.index(b"\xff\xc0") + 5
+        size = [int.from_bytes(picture[frame + n : frame + n + 2]) for n in (2, 0)]
+        self.assertEqual(size, [int(wide), int(tall)])
+        self.assertLess(len(picture), 1_000_000)
 
     def test_page_gets_the_real_reminder_days_and_note_names(self):
         self.start("demo")

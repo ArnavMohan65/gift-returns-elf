@@ -145,6 +145,8 @@ scripts/deploy returns-elf
 
 To protect your credit, the public box reads at most 5 receipts a day per visitor and 40 in all. It asks Gemini for a free token count first and refuses anything much longer than a receipt. See [Google's terms](https://ai.google.dev/gemini-api/terms).
 
+The link preview in `elf/static/index.html` names our demo's address. Change it to yours.
+
 ## Layout
 
 - `elf/rounds.py`: one round of work, from looking in Box to setting the alarm
