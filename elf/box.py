@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,12 +11,19 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
+RETRY_AFTER = (2, 6)  # seconds to wait before asking again when Box stumbles
 
 
 class BoxError(Exception):
     def __init__(self, status: int, action: str):
         super().__init__(f"Box answered {status} when asked to {action}")
         self.status = status
+
+    def worth_retrying(self, method: str) -> bool:
+        """Reading again is always safe. A save is repeated only if Box says it wasn't done."""
+        if method == "GET":
+            return self.status in (0, 429) or self.status >= 500
+        return self.status in (429, 503)
 
 
 @dataclass(frozen=True)
@@ -93,7 +101,17 @@ class Box:
         data = json.dumps(body).encode() if body is not None else None
         return json.loads(self._call(method, path, action, data))
 
-    def _call(
+    def _call(self, method: str, path: str, action: str, *body: bytes | str) -> bytes:
+        for wait in (*RETRY_AFTER, None):
+            try:
+                return self._call_once(method, path, action, *body)
+            except BoxError as error:
+                if wait is None or not error.worth_retrying(method):
+                    raise
+                time.sleep(wait)
+        raise AssertionError("the last try returns or raises")
+
+    def _call_once(
         self,
         method: str,
         path: str,

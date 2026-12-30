@@ -1,10 +1,10 @@
 import sqlite3
 import unittest
-from datetime import date
+from datetime import UTC, date, timedelta
 
 from elf.box import BoxError
 from elf.brain import Action, BrainError, Plan, Unreadable
-from elf.rounds import FOLDERS, REMINDERS, make_rounds
+from elf.rounds import FOLDERS, REMINDERS, TRY_AGAIN, make_rounds
 from tests.helpers import FakeBox, FakeBrain, a_file, config, facts, new_store
 
 
@@ -171,7 +171,8 @@ class Rounds(unittest.TestCase):
 
     def test_gemini_failure_is_recorded_and_retried_next_time(self):
         self.assertFalse(self.go(FakeBox([a_file()]), FakeBrain(BrainError("Gemini is busy"))))
-        self.assertEqual(self.store.diary()[0]["kind"], "trouble")
+        newest = [line["kind"] for line in self.store.diary()[:2]]
+        self.assertEqual(newest, ["alarm", "trouble"], "what went wrong, then when he'll retry")
         self.assertTrue(self.go(FakeBox([a_file()]), FakeBrain()))
         self.assertIsNotNone(self.store.gift("f1").facts)
 
@@ -186,6 +187,25 @@ class Rounds(unittest.TestCase):
         box.files = lambda folder: (_ for _ in ()).throw(BoxError(503, "list a folder"))
         self.assertFalse(self.go(box, FakeBrain()))
 
+    def test_a_failed_alarm_round_is_tried_again_soon(self):
+        # It happened: his first real alarm met a Box error and the reminder was 8 hours late.
+        self.go(FakeBox([a_file()]), FakeBrain())
+        usual = self.alarms[-1]
+        down = FakeBox([a_file()])
+        down.files = lambda folder: (_ for _ in ()).throw(BoxError(500, "list a folder"))
+        now = self.config.now().astimezone(UTC).replace(second=0, microsecond=0)
+        for minutes in TRY_AGAIN:
+            self.assertFalse(self.go(down, FakeBrain()))
+            self.assertEqual(self.alarms[-1], now + timedelta(minutes=minutes))
+        self.go(down, FakeBrain())
+        self.assertEqual(self.alarms[-1], usual, "he gives up until the daily look")
+        ring = lambda name, when, command: self.alarms.append(when) or True  # noqa: E731
+        make_rounds(self.config, self.store, down, FakeBrain(), ring, "daily")
+        self.assertEqual(self.alarms[-1], now + timedelta(minutes=TRY_AGAIN[0]))
+        self.assertTrue(self.go(FakeBox([a_file()]), FakeBrain()))
+        self.assertEqual(self.alarms[-1], usual, "back to normal once it works")
+
     def test_no_connector_is_explained(self):
-        self.assertFalse(make_rounds(self.config, self.store))
-        self.assertIn("isn't a Sprite", self.store.diary()[0]["text"])
+        made = make_rounds(self.config, self.store, set_alarm=lambda *_: True)
+        self.assertFalse(made)
+        self.assertIn("isn't a Sprite", str(self.store.diary()))

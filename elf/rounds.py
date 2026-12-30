@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from . import alarm
@@ -37,6 +37,7 @@ from .store import Gift, Store
 log = logging.getLogger("elf")
 OPEN = ("undecided", "return")
 MAX_READS_PER_ROUND = 15
+TRY_AGAIN = (10, 30, 120)  # minutes to wait after a round that failed
 REMINDERS = "Reminders"
 FOLDERS = {
     "keep": "Keep",
@@ -70,23 +71,28 @@ def make_rounds(
     """Do one round. Returns False if something stopped it short."""
     if woken_by:
         store.write_diary("woke", WOKEN[woken_by])
+    if woken_by == "daily":
+        store.set_meta("stumbles", 0)  # a new day, a new set of tries
     try:
         box = box or Box(find("box").base_url)
         brain = brain or Brain(find("gemini"), config.model)
     except NotConnected as error:
         store.write_diary("trouble", f"I can't start my rounds. {error}.")
+        _set_own_alarm(config, store, set_alarm, stumbled=True)
         return False
 
+    stumbled = True
     try:
         fresh = _look_in_box(config, store, box, brain)
         store.start_refund_clocks(config.today())
         acted = _act(config, store, box, brain) + _leave_letters(config, store, box)
         acted += _plan_regifts(store, brain) + _leave_cards(config, store, box)
+        stumbled = False
     except (BoxError, BrainError) as error:
         store.write_diary("trouble", f"I had to stop early. {error}.")
         return False
     finally:
-        _set_own_alarm(config, store, set_alarm)
+        _set_own_alarm(config, store, set_alarm, stumbled)
 
     store.set_meta("last_round", config.now().isoformat(timespec="seconds"))
     if not fresh and not acted:
@@ -436,9 +442,23 @@ def _other_days(config: Config, store: Store) -> list[date]:
     return days
 
 
-def _set_own_alarm(config: Config, store: Store, set_alarm: Callable) -> None:
+def _next_try(config: Config, store: Store, stumbled: bool) -> datetime | None:
+    """When to try a failed round again. After the last one, the daily look has to do."""
+    stumbles = (store.meta("stumbles") or 0) + 1 if stumbled else 0
+    store.set_meta("stumbles", stumbles)
+    if not 0 < stumbles <= len(TRY_AGAIN):
+        return None
+    soon = config.now().astimezone(UTC) + timedelta(minutes=TRY_AGAIN[stumbles - 1])
+    return soon.replace(second=0, microsecond=0)
+
+
+def _set_own_alarm(
+    config: Config, store: Store, set_alarm: Callable, stumbled: bool = False
+) -> None:
     deadlines = [g.deadline for g in store.gifts() if g.deadline and g.decision in OPEN]
     when = next_alarm(deadlines, config.now(), config.tz, _other_days(config, store))
+    again = _next_try(config, store, stumbled)
+    when = min(filter(None, (when, again)), default=None)
     stamp = when.isoformat() if when else None
     if stamp == store.meta("alarm"):
         return

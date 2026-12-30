@@ -109,12 +109,32 @@ class BoxCalls(unittest.TestCase):
         with Gateway(answer) as gate, self.assertRaises(BoxError):
             Box(gate.url).leave_note("7", "a.txt", "x")
 
-    def test_denied_and_unreachable(self):
+    @mock.patch("elf.box.time.sleep")
+    def test_denied_and_unreachable(self, sleep):
         with Gateway(lambda *_: (403, {})) as gate, self.assertRaises(BoxError) as caught:
             Box(gate.url).files("0")
         self.assertEqual(caught.exception.status, 403)
         with self.assertRaises(BoxError):
             Box("http://127.0.0.1:1").files("0")
+
+    @mock.patch("elf.box.time.sleep")
+    def test_a_stumble_is_retried_but_a_refusal_is_not(self, sleep):
+        def after(*codes):
+            left = list(codes)
+            return lambda *_: (left.pop(0) if left else 200, {"entries": [], "total_count": 0})
+
+        with Gateway(after(500, 502)) as gate:
+            self.assertEqual(Box(gate.url).files("0"), [])
+        self.assertEqual(len(gate.seen), 3)
+        for codes, tries in (((500,) * 9, 3), ((403,), 1)):
+            with Gateway(after(*codes)) as gate, self.assertRaises(BoxError):
+                Box(gate.url).files("0")
+            self.assertEqual(len(gate.seen), tries)
+        # A save that may have gone through is not sent twice.
+        for code, tries in ((500, 1), (503, 3)):
+            with Gateway(lambda *_, code=code: (code, {})) as gate, self.assertRaises(BoxError):
+                Box(gate.url).make_folder("x")
+            self.assertEqual(len(gate.seen), tries)
 
     def test_big_files_are_not_fetched(self):
         with self.assertRaises(ValueError):

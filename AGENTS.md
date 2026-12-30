@@ -14,7 +14,7 @@ Update this section whenever it changes.
 
 - Idea: **Gift Returns Elf**, an agent who reads gift receipts from Box and warns you before the return window closes, chases the refund, and regifts what's left without it ever reaching the giver. The interface is a sweater that unravels as deadlines near.
 - Prizes in mind: Grand, Box, Ugliest Sweater
-- Sprite: `returns-elf`, $3 monthly spend limit, deployed. The [demo](https://http--returns-elf--default--arnav-mohan.sprites.app) is public and the desk is private, both checked from outside. Setting its own alarm is tested there, but a real alarm has not been seen firing yet.
+- Sprite: `returns-elf`, $3 monthly spend limit, deployed. The [demo](https://http--returns-elf--default--arnav-mohan.sprites.app) is public and the desk is private, both checked from outside. A real alarm it set itself fired on December 28 at 09:00:02 UTC. Box then answered 500 and the reminder was 8 hours late, so failed rounds are now retried. The next one is due January 1, 09:00 UTC.
 - Connectors: Box and Google Gemini **connected and tested** from the Sprite. All samples were read with the right dates. Reminders, refund messages and regift cards were rehearsed there with real Box and Gemini and a pretend date.
 - Repo: public at https://github.com/ArnavMohan65/gift-returns-elf, MIT license
 - Submitted: no
@@ -121,6 +121,7 @@ Rules that must keep holding:
 - **A gift never goes back to its giver, or to anyone who knows them.** `elf/regift.py` decides, and Gemini is only given the names that are allowed. An unknown giver means no regift. Don't move this rule into a prompt.
 - **`People.txt` in Box is private to the desk's owner.** The demo has its own made-up list.
 - **A refund is chased once,** `REFUND_DAYS` after the elf first sees the gift as sent back.
+- **A failed round is tried again** after 10, 30 and 120 minutes (`TRY_AGAIN`), then at the daily look. `elf/box.py` also repeats reads that fail, but repeats a save only when Box says it wasn't done.
 - **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder, refund and birthday days from the server, so it can't drift from what the elf really does.
 - **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
@@ -162,6 +163,8 @@ Update it in the same commit as the change that made it out of date: a decision,
 
 ## Decisions
 
+- 2026-12-30: Searched the READMEs of 636 public entries. Regifting is no longer ours alone: `merry-returnmas` (public December 29, no live demo) also refuses to regift to the giver. Don't claim to be the only one. What we have and it doesn't: a live demo, reading receipts from Box, and waking itself.
+- 2026-12-30: The Hack-mas page still names no daily challenge. Its partners are Box, Pinecone, WorkOS and Deepgram.
 - 2026-12-27: Building the Gift Returns Elf. At least one other public entry also uses an unravelling sweater for gift returns, so what sets ours apart (Box as the inbox, waking itself, a live demo) has to show in the first few seconds.
 - 2026-12-27: Switched from Claude to Gemini (`gemini-helium`) because the user has a Gemini key.
 - 2026-12-27: Guardrails and test-before-commit workflow adopted.

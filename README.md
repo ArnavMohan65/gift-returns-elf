@@ -75,6 +75,21 @@ He never sends, pays or deletes anything. You do that part.
 | Persistent disk | The pile, your decisions and his diary are in SQLite on the Sprite. |
 | Per-service URLs | One Sprite runs the public demo (`http`) and your own desk (`desk`). Fly's login protects the desk, so there are no passwords to store. |
 
+### His first real alarm
+
+From his diary on the Sprite, on December 28 (UTC):
+
+```
+09:00:02  My alarm went off, so I got up.
+09:00:17  I had to stop early. Box answered 500 when asked to list a folder.
+17:00:02  Time for my daily look in the Box folder.
+17:00:10  Left a reminder in Box: Singing wall fish from Bass & Co Novelties needs to be returned by Jan 4.
+```
+
+The alarm worked. Then Box had a hiccup and he gave up. The reminder about the singing fish only went out on his daily look, eight hours later.
+
+That would be no use on the last day of a return window, so now he asks Box again after a few seconds. If a round still fails, he sets his alarm for 10 minutes later, then 30, then two hours.
+
 ## Why you can trust the dates
 
 - **The model never works out a date.** It copies what's printed. Plain code in [`elf/dates.py`](elf/dates.py) does the counting.
