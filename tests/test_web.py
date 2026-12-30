@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 
 from elf.brain import BrainError, TooLong
 from elf.gateway import NotConnected
-from elf.rounds import make_rounds
+from elf.rounds import WOKEN, make_rounds
 from elf.web import Desk, make_handler
 from tests.helpers import FakeBox, FakeBrain, a_file, config, new_store
 
@@ -72,6 +72,7 @@ class Web(unittest.TestCase):
             "/scream.js",
             "/slip.js",
             "/sums.js",
+            "/wakes.js",
         ):
             with urllib.request.urlopen(self.base + path, timeout=5) as answer:
                 self.assertEqual(answer.status, 200, path)
@@ -114,6 +115,26 @@ class Web(unittest.TestCase):
         self.assertNotIn("Susan", json.dumps(self.call("/api/pile")[1]))
         self.start("demo")
         self.assertEqual(self.call("/api/pile")[1]["people"], [], "no list yet")
+
+    def test_wake_ups_are_the_real_ones(self):
+        store = self.start("demo")
+        self.assertEqual(self.call("/api/pile")[1]["wakes"]["latest"], [], "a visit isn't one")
+        lines = [
+            ("2026-12-28T09:00:02+00:00", "woke", WOKEN["alarm"]),
+            ("2026-12-28T09:00:17+00:00", "trouble", "Box answered 500."),
+            ("2026-12-28T17:00:02+00:00", "woke", WOKEN["daily"]),
+            ("2026-12-28T17:00:10+00:00", "nudge", "Left a reminder."),
+            ("2026-12-28T17:00:10+00:00", "elf", "Jingle."),
+            ("2026-12-28T19:00:00+00:00", "quiet", "Started by hand."),
+        ]
+        with store._db() as db:
+            db.executemany("INSERT INTO diary (at, kind, text) VALUES (?, ?, ?)", lines)
+        wakes = self.call("/api/pile")[1]["wakes"]
+        self.assertEqual(wakes["counts"], {"alarm": 1, "daily": 1})
+        self.assertEqual([w["by"] for w in wakes["latest"]], ["daily", "alarm"])
+        did = [[d["text"] for d in w["did"]] for w in wakes["latest"]]
+        self.assertEqual(did, [["Left a reminder."], ["Box answered 500."]])
+        self.assertEqual(wakes["next"], {"at": "2026-12-28T17:00:00+00:00", "by": "daily"})
 
     def test_health_names_the_version(self):
         self.start("demo")

@@ -1,8 +1,10 @@
+import re
 import unittest
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from elf.dates import nag_due, next_alarm, work_out_deadline
+from elf.dates import DAILY_LOOK, nag_due, next_alarm, next_wake, work_out_deadline
 from tests.helpers import facts
 
 
@@ -76,3 +78,22 @@ class Reminders(unittest.TestCase):
         )
         self.assertEqual(when, datetime(2026, 12, 29, 14, 0, tzinfo=UTC))
         self.assertIsNone(next_alarm([date(2026, 12, 1)], now, ZoneInfo("UTC")))
+
+
+class NextWake(unittest.TestCase):
+    def test_whichever_comes_first(self):
+        now = datetime(2026, 12, 30, 15, 0, tzinfo=UTC)
+        alarm = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
+        look = datetime(2026, 12, 30, 17, 0, tzinfo=UTC)
+        self.assertEqual(next_wake(alarm, time(17), now), (look, "daily"))
+        self.assertEqual(next_wake(None, time(17), now), (look, "daily"))
+        late = datetime(2026, 12, 31, 17, 0, tzinfo=UTC)
+        self.assertEqual(next_wake(alarm, time(17), late), (alarm, "alarm"))
+        self.assertEqual(next_wake(now, time(17), now), (look, "daily"), "it has just rung")
+
+    def test_the_page_and_the_automations_agree(self):
+        script = (Path(__file__).parent.parent / "scripts/install-on-sprite").read_text()
+        hour = re.search(r'--cron "\$2 (\d+) \* \* \*"', script).group(1)
+        minutes = dict(re.findall(r"^daily (\w+) (\d+)$", script, re.M))
+        set_there = {mode: time(int(hour), int(minute)) for mode, minute in minutes.items()}
+        self.assertEqual(set_there, DAILY_LOOK)

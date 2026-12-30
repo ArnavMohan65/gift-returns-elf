@@ -7,11 +7,12 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from .facts import ReceiptFacts
 
+LONGEST_ROUND = timedelta(minutes=10)  # the automations are stopped after this
 DECISIONS = ("undecided", "keep", "return", "done", "refunded", "regift")
 
 SCHEMA = """
@@ -212,6 +213,36 @@ class Store:
                 "SELECT at, kind, text FROM diary ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def wakes(self, limit: int = 8) -> tuple[dict[str, int], list[dict]]:
+        """How often each "woke" line was written, and what followed the latest ones."""
+        with self._db() as db:
+            counts = db.execute(
+                "SELECT text, COUNT(*) AS n FROM diary WHERE kind = 'woke' GROUP BY text"
+            ).fetchall()
+            latest = db.execute(
+                "SELECT id, at, text FROM diary WHERE kind = 'woke' ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            first = latest[-1]["id"] if latest else 0
+            after = db.execute(
+                "SELECT id, at, kind, text FROM diary WHERE id > ? AND kind != 'woke' ORDER BY id",
+                (first,),
+            ).fetchall()
+        shown, before = [], None
+        for woke in latest:
+            # Later rounds may have been started by hand, so stop where the automation must have.
+            end = (datetime.fromisoformat(woke["at"]) + LONGEST_ROUND).isoformat()
+            did = [
+                {"kind": line["kind"], "text": line["text"]}
+                for line in after
+                if line["id"] > woke["id"]
+                and (before is None or line["id"] < before)
+                and line["at"] <= end
+            ]
+            shown.append({"at": woke["at"], "text": woke["text"], "did": did})
+            before = woke["id"]
+        return {row["text"]: row["n"] for row in counts}, shown
 
     def set_meta(self, key: str, value: object) -> None:
         with self._db() as db:

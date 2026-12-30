@@ -48,6 +48,16 @@ main { display: grid; gap: 1.5rem; max-width: 70rem; margin: 0 auto; padding: 0 
 .try, .pile, .diary { min-width: 0; padding: 1.25rem; background: var(--cream); border: 6px solid var(--red); outline: 4px dashed var(--gold); outline-offset: -12px; }
 .try, .pile, .diary { padding: 1.75rem; }
 .slip { min-width: 0; padding: 1.75rem; background: #b6f20d; border: 6px solid var(--ink); outline: 4px dashed var(--red); outline-offset: -12px; }
+.wakes { min-width: 0; padding: 1.75rem; background: #1c0a33; color: var(--cream); border: 6px solid var(--gold); outline: 4px dashed #4aa3ff; outline-offset: -12px; }
+.wakes h2 { color: var(--gold); }
+#wakes-count { font-size: 1.15rem; font-weight: bold; }
+#wakes-next { margin-top: .3rem; font-variant-numeric: tabular-nums; }
+#wakes { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .6rem; }
+#wakes li { padding: .6rem .9rem; color: var(--ink); background: var(--cream); border-left: 10px solid var(--green); overflow-wrap: anywhere; }
+#wakes .bad { border-color: var(--red); background: #ffd0e4; }
+.wake-top { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; justify-content: space-between; margin-bottom: .3rem; font-weight: bold; }
+.alarm.chip { background: var(--gold); }
+.daily.chip { background: #fff; }
 .slip-steps { display: grid; gap: 1rem; margin-top: 1rem; }
 .slip fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .slip legend { padding: 0; font-weight: bold; }
@@ -106,13 +116,13 @@ footer p + p { margin-top: .6rem; }
 
 @media (min-width: 900px) {
   main { grid-template-columns: 1.35fr 1fr; align-items: start; }
-  .slip, .pile, .diary { grid-column: 1 / -1; }
+  .slip, .wakes, .pile, .diary { grid-column: 1 / -1; }
   .slip-steps { grid-template-columns: 1fr 1fr; }
   main { grid-template-rows: auto 1fr auto; }
   .stage { grid-row: 1 / 3; }
 }
 @media (max-width: 560px) {
-  .try, .slip, .pile, .diary { padding: 1.5rem 1.25rem; }
+  .try, .slip, .wakes, .pile, .diary { padding: 1.5rem 1.25rem; }
   #diary li { grid-template-columns: 1fr; gap: 0; }
   .lights i:nth-child(n+13) { display: none; }
 }

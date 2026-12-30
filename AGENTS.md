@@ -124,7 +124,7 @@ Rules that must keep holding:
 - **A refund is chased once,** `REFUND_DAYS` after the elf first sees the gift as sent back.
 - **A failed round is tried again** after 10, 30 and 120 minutes (`TRY_AGAIN`), then at the daily look. `elf/box.py` also repeats reads that fail, but repeats a save only when Box says it wasn't done.
 - **The slider only pretends.** “Skip ahead” runs in the browser, saves nothing and says so. It takes the reminder, refund and birthday days from the server, so it can't drift from what the elf really does.
-- **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`.
+- **The diary must stay true.** `woke` lines are written only when an automation passes `--woken-by`. “Times I really woke up” is built from them, failures included. Don't add, edit or hide any. If the daily look's time changes, change `DAILY_LOOK` in `elf/dates.py` and `scripts/install-on-sprite` together; a test compares them.
 - **Demo and desk are separate**: two services, databases, Box folders and alarms on one Sprite. The demo is read-only on the server, and visitors' choices stay in their tab.
 - **A free Gemini key never serves the public.** The public receipt box opens only if `/home/sprite/elf-data/paid-key` exists on the Sprite. The user confirmed billing on December 27; if the key goes back to free, remove the file and deploy. Google's terms require a paid key for apps offered in the EEA, Switzerland and the UK, and say not to send personal information on a free one.
 - **Public receipt reading is capped** per visitor, per day and by length (a free token count before the paid reading, because a tiny PDF can hold hundreds of pages), and uploads are never saved on the Sprite. The page must say what Google may do with them.
@@ -164,6 +164,7 @@ Update it in the same commit as the change that made it out of date: a decision,
 
 ## Decisions
 
+- 2026-12-30: Added a link preview picture and “Times I really woke up”, because waking itself is what makes this an agent and was the hardest part for a judge to see.
 - 2026-12-30: Added “Try to make me slip up”, so judges can test the regifting rule themselves instead of reading about it.
 - 2026-12-30: Searched the READMEs of 636 public entries. Regifting is no longer ours alone: `merry-returnmas` (public December 29, no live demo) also refuses to regift to the giver. Don't claim to be the only one. What we have and it doesn't: a live demo, reading receipts from Box, and waking itself.
 - 2026-12-30: The Hack-mas page still names no daily challenge. Its partners are Box, Pinecone, WorkOS and Deepgram.

@@ -16,7 +16,7 @@ Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 2. **Press “Use a sample”**, or show him a receipt of your own. Gemini reads it for real, and code works out the date.
 3. **Try to make him slip up.** Say who gave you the present, then try to hand it to them or their friends. The answers come from the same rule the real elf uses.
 4. **Open “Message to the shop”** on any gift. He wrote it from the receipt.
-5. **Scroll to his diary.** That's the real log from the Sprite: what he read from Box, the alarms he set, and what woke him.
+5. **Look at “Times I really woke up”.** Nothing there is pretend. It lists each time his alarm or his daily look got him out of bed, what he did, and when he went wrong, with a countdown to the next one. His full diary is at the bottom of the page.
 
 ## What he does
 
@@ -154,7 +154,7 @@ The link preview in `elf/static/index.html` names our demo's address. Change it 
 - `elf/brain.py`: the two questions he asks Gemini
 - `elf/box.py`, `elf/gateway.py`: Box calls and connector discovery
 - `elf/regift.py`: who may never be given a present
-- `elf/web.py`, `elf/static/`: the page, the sweater (`knit.js`), its sums (`sums.js`) and the game (`slip.js`)
+- `elf/web.py`, `elf/static/`: the page, the sweater (`knit.js`), its sums (`sums.js`), the game (`slip.js`) and the wake-up log (`wakes.js`)
 
 ## License
 

@@ -7,17 +7,18 @@ import json
 import logging
 import threading
 from collections.abc import Callable
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .brain import Brain, BrainError, TooLong, Unreadable
 from .config import Config
-from .dates import NAG_DAYS, REFUND_DAYS, REGIFT_DAYS, days_left
+from .dates import DAILY_LOOK, NAG_DAYS, REFUND_DAYS, REGIFT_DAYS, days_left, next_wake
 from .facts import ReceiptFacts
 from .gateway import NotConnected, find
 from .regift import next_birthday, off_limits, parse_people
-from .rounds import judge, make_rounds, note_name, regift_on
+from .rounds import WOKEN, judge, make_rounds, note_name, regift_on
 from .store import DECISIONS, Gift, Store
 
 log = logging.getLogger("elf")
@@ -25,6 +26,7 @@ STATIC = Path(__file__).parent / "static"
 _stamp = Path(__file__).parent.parent / "VERSION"  # written by scripts/install-on-sprite
 VERSION = _stamp.read_text().strip() if _stamp.exists() else "local"
 PAGES = {
+    "/wakes.js": ("wakes.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -34,6 +36,7 @@ PAGES = {
     "/slip.js": ("slip.js", "text/javascript; charset=utf-8"),
     "/sums.js": ("sums.js", "text/javascript; charset=utf-8"),
 }
+DEEDS = ("trouble", "nudge", "box", "read", "quiet")
 MAX_UPLOAD = 4 * 1024 * 1024
 UPLOAD_NAMES = {
     "image/jpeg": "upload.jpg",
@@ -87,7 +90,32 @@ class Desk:
             "busy": self.busy.locked(),
             "gifts": [self._show(g, today) for g in self.store.gifts()],
             "diary": self.store.diary(),
+            "wakes": self._wakes(),
         } | ({"people": self._made_up_people(today)} if self.config.is_demo else {})
+
+    def _wakes(self) -> dict:
+        """The times an automation really got him up, straight from the diary."""
+        counts, latest = self.store.wakes()
+        why = {text: name for name, text in WOKEN.items()}
+        alarm = self.store.meta("alarm")
+        when, by = next_wake(
+            datetime.fromisoformat(alarm) if alarm else None,
+            DAILY_LOOK[self.config.mode],
+            self.config.now(),
+        )
+        return {
+            "counts": {name: counts.get(text, 0) for name, text in WOKEN.items()},
+            "latest": [
+                {
+                    "at": wake["at"],
+                    "by": why.get(wake["text"], "daily"),
+                    # His musings and plans are in the diary. This is only what he did.
+                    "did": [d for d in wake["did"] if d["kind"] in DEEDS],
+                }
+                for wake in latest
+            ],
+            "next": {"at": when.isoformat(), "by": by},
+        }
 
     def _made_up_people(self, today) -> list[dict]:
         """The demo's invented list, with who may never get a gift from each of them.

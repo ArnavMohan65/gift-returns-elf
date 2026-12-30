@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from .facts import ReceiptFacts
 
 NAG_DAYS = (7, 3, 1, 0)
 NAG_HOUR = 9
+# When each daily look starts, in UTC. scripts/install-on-sprite sets the automations.
+DAILY_LOOK = {"demo": time(17, 0), "desk": time(17, 15)}
 REFUND_DAYS = 10  # how long to wait for a refund before asking again
 REGIFT_DAYS = 7  # how long before a birthday to get the card out
 # Longer than this from purchase is more likely a misread than a real policy.
@@ -109,3 +111,13 @@ def next_alarm(
     times = [datetime.combine(day, time(NAG_HOUR), tzinfo=tz) for day in days]
     upcoming = [t for t in times if t > now]
     return min(upcoming).astimezone(ZoneInfo("UTC")) if upcoming else None
+
+
+def next_wake(alarm: datetime | None, daily: time, now: datetime) -> tuple[datetime, str]:
+    """When he'll next get up, and whether his own alarm or the daily look will do it."""
+    look = datetime.combine(now.astimezone(UTC).date(), daily, tzinfo=UTC)
+    if look <= now:
+        look += timedelta(days=1)
+    if alarm and now < alarm <= look:
+        return alarm, "alarm"
+    return look, "daily"

@@ -1,6 +1,7 @@
 import { scream } from "/scream.js";
 import { answer, tally } from "/slip.js";
 import { cash, eventsOn, hemText, rehomed, settled, totals } from "/sums.js";
+import { count, countdown, outcome } from "/wakes.js";
 import { knitTitle, patchAt, Sweater, wallpaper } from "/knit.js";
 
 const $ = (id) => document.getElementById(id);
@@ -342,10 +343,42 @@ function offer(person) {
   $("verdict").scrollIntoView({ block: "nearest" }); // it's below the buttons on a phone
 }
 
+const clock = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function wakeUps() {
+  $("wakes-count").textContent = count(pile.wakes.counts);
+  $("wakes").replaceChildren(...pile.wakes.latest.map((wake) => {
+    const { text, bad } = outcome(wake.did);
+    const line = make("li", "", bad ? "bad" : "");
+    const top = make("div", "", "wake-top");
+    const time = make("time", clock(wake.at));
+    time.dateTime = wake.at;
+    top.append(time, make("b", wake.by === "alarm" ? "My own alarm" : "Daily look", `chip ${wake.by}`));
+    line.append(top, make("span", text));
+    return line;
+  }));
+  tick();
+}
+
+let ticking = null;
+function tick() {
+  clearTimeout(ticking);
+  const next = pile.wakes?.next;
+  if (!next) return;
+  const left = countdown(new Date(next.at) - Date.now());
+  const why = next.by === "alarm" ? "when my own alarm goes off" : "for my daily look";
+  $("wakes-next").textContent = left
+    ? `Next: ${clock(next.at)}, ${why}. That's in ${left}.`
+    : "I'm getting up right now. Give me half a minute.";
+  // Once it's time, fetch the page's data again to show what he did.
+  ticking = left ? setTimeout(tick, 1000) : setTimeout(load, 30000);
+}
+
 async function load() {
   try {
     pile = await ask("/api/pile");
     show();
+    wakeUps();
     if (pile.busy) setTimeout(load, 3000);
   } catch (error) {
     $("next").textContent = error.message;
